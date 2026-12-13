@@ -1,0 +1,96 @@
+// "Who can be contacted right now", initiating conversations, automatic starts, and maintenance.
+import { q, one } from "./db.js";
+import { config } from "./config.js";
+import { inWindow, displayLocalTime, type Window } from "./availability.js";
+import { presenceOf, ONLINE_SQL } from "./presence.js";
+import { createConversation } from "./programs/engine.js";
+import { audit } from "./audit.js";
+import type { SessionUser } from "./auth.js";
+
+export interface AvailableRow {
+  studentId: number; programKey: string; programName: string;
+  firstName: string; lastName: string; district: string; school: string;
+  timezone: string; localTime: string; idleState: string; lastContactAt: string | null;
+}
+
+const ACTIVE = `('pending','open','live')`;
+
+/** Online + active students with their windows and enrolled programs. Optionally one student. */
+async function contactableStudents(studentId?: number) {
+  return q(
+    `SELECT s.id, s.first_name, s.last_name, s.district_name, s.school_name, s.timezone, dp.idle_state,
+            COALESCE((SELECT json_agg(json_build_object('day_of_week',a.day_of_week,
+                       'start_time',a.start_time::text,'end_time',a.end_time::text))
+                        FROM student_availability a WHERE a.student_id=s.id),'[]') AS windows,
+            COALESCE((SELECT json_agg(json_build_object('key',p.key,'name',p.name,'id',p.id,'config',p.config,
+                       'last_contact',(SELECT max(c.created_at) FROM conversations c
+                                        WHERE c.student_id=s.id AND c.program_id=p.id AND c.status<>'expired'))
+                       ORDER BY p.id)
+                        FROM student_programs sp JOIN programs p ON p.id=sp.program_id
+                       WHERE sp.student_id=s.id AND p.enabled),'[]') AS programs
+       FROM students s JOIN device_presence dp ON dp.student_id=s.id
+      WHERE s.active AND ${ONLINE_SQL} AND dp.idle_state='active'
+        AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.student_id=s.id AND c.status IN ${ACTIVE})
+        ${studentId ? "AND s.id=$1" : ""}`, studentId ? [studentId] : []);
+}
+
+/** One row per (contactable student × enrolled program) inside the student's contact window. */
+export async function availableNow(): Promise<AvailableRow[]> {
+  const rows: AvailableRow[] = [];
+  for (const s of await contactableStudents()) {
+    if (!inWindow(s.windows as Window[], s.timezone)) continue;
+    for (const p of s.programs) {
+      rows.push({
+        studentId: s.id, programKey: p.key, programName: p.name,
+        firstName: s.first_name, lastName: s.last_name, district: s.district_name, school: s.school_name,
+        timezone: s.timezone, localTime: displayLocalTime(s.timezone), idleState: s.idle_state,
+        lastContactAt: p.last_contact ?? null,
+      });
+    }
+  }
+  return rows.sort((a, b) => a.programName.localeCompare(b.programName) || a.lastName.localeCompare(b.lastName));
+}
+
+/** Counselor-initiated. The conversation is delivered on the student's next heartbeat (≤ HEARTBEAT_SECONDS). */
+export async function initiate(studentId: number, programKey: string, actor: SessionUser | null,
+  options: Record<string, any> = {}) {
+  const enrolled = await one(
+    `SELECT 1 FROM student_programs sp JOIN programs p ON p.id=sp.program_id
+      WHERE sp.student_id=$1 AND p.key=$2`, [studentId, programKey]);
+  if (!enrolled) throw new Error("Student is not enrolled in this program");
+  if (!(await presenceOf(studentId)).online) throw new Error("Student is not online");
+  const busy = await one(`SELECT 1 FROM conversations WHERE student_id=$1 AND status IN ${ACTIVE}`, [studentId]);
+  if (busy) throw new Error("Student already has an active conversation");
+
+  const { id } = await createConversation(studentId, programKey, actor?.id ?? null, options);
+  await audit(actor, "conversation", id, "initiate", null, { studentId, programKey, options, auto: !actor });
+  return { conversationId: id, deliversWithinSeconds: config.heartbeatSeconds };
+}
+
+/** Called on each heartbeat: start an auto-initiate program if this student is due. */
+export async function maybeAutoStart(studentId: number) {
+  const [s] = await contactableStudents(studentId);
+  if (!s || !inWindow(s.windows as Window[], s.timezone)) return;
+  for (const p of s.programs) {
+    if (!p.config?.autoInitiate) continue;
+    const hours = Number(p.config.cooldownHours ?? 20);
+    if (p.last_contact && Date.now() - new Date(p.last_contact).getTime() < hours * 3600_000) continue;
+    await initiate(studentId, p.key, null).catch((e) => console.warn(`[auto] ${p.key} ${studentId}: ${e.message}`));
+    return; // one at a time
+  }
+}
+
+/** Housekeeping. Runs from heartbeats (per student), console reads, and the daily Vercel Cron. */
+export async function maintenance(studentId?: number) {
+  const scope = studentId ? `AND c.student_id=${Number(studentId)}` : "";
+  // Never picked up by a heartbeat (student went offline).
+  await q(`UPDATE conversations c SET status='expired', closed_at=now()
+            WHERE c.status='pending' AND c.delivered_at IS NULL AND c.created_at < now() - interval '3 minutes' ${scope}`);
+  // Delivered but never opened.
+  await q(`UPDATE conversations c SET status='expired', closed_at=now()
+            WHERE c.status='pending' AND c.delivered_at < now() - interval '10 minutes' ${scope}`);
+  // Opened but abandoned (laptop closed). Live counselor chats are left for counselors to close.
+  await q(`UPDATE conversations c SET status='dismissed', closed_at=now()
+            WHERE c.status='open' AND COALESCE((SELECT max(created_at) FROM messages m
+                  WHERE m.conversation_id=c.id), c.created_at) < now() - interval '60 minutes' ${scope}`);
+}

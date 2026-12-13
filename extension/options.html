@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>ReachOut settings (developer)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 520px; margin: 24px auto; color: #1f1d2b; }
+    label { display: block; margin-top: 12px; font-weight: 600; font-size: 13px; }
+    input, select { width: 100%; padding: 7px; margin-top: 4px; }
+    .note { background: #fff7e6; border: 1px solid #f0d9a8; padding: 10px; border-radius: 6px; font-size: 13px; }
+    button { margin-top: 16px; padding: 8px 16px; }
+  </style>
+</head>
+<body>
+  <h2>ReachOut — developer settings</h2>
+  <p class="note">On managed devices these values come from Google Admin policy and override anything set here.
+    Use this page only for local testing.</p>
+  <label>Server URL <input id="serverUrl" placeholder="http://localhost:8080" /></label>
+  <label>Auth mode
+    <select id="authMode"><option value="dev">dev (email + enrollment key)</option><option value="google">google</option></select>
+  </label>
+  <label>Enrollment key (dev) <input id="enrollmentKey" /></label>
+  <label>Test student email override (dev) <input id="devEmail" placeholder="avery.testcase@demo-district.example" /></label>
+  <label>Toolbar chat URL <input id="chatUrl" placeholder="https://demo.ai.reachout.gaggle.services/" /></label>
+  <button id="save">Save &amp; reconnect</button> <span id="status"></span>
+  <script src="options.js"></script>
+</body>
+</html>

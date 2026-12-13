@@ -1,0 +1,110 @@
+// Conversation window. Renders server-driven messages + a single "UI directive"
+// (faces | text | choices | chat | link | done). Polls for counselor replies.
+const params = new URLSearchParams(location.search);
+const CID = params.get("c");
+const TOKEN = params.get("t");
+const API = (params.get("api") || "").replace(/\/$/, "");
+const POLL_MS = 3000;
+
+const thread = document.getElementById("thread");
+const controls = document.getElementById("controls");
+let lastId = 0;
+let currentUiKey = "";
+let busy = false;
+
+async function api(path, body) {
+  const r = await fetch(`${API}/api/ext/conversations/${CID}${path}`, {
+    method: body ? "POST" : "GET",
+    headers: { Authorization: `Bearer ${TOKEN}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v);
+  }
+  for (const k of kids) e.append(k);
+  return e;
+}
+
+function render(view) {
+  document.getElementById("program").textContent = view.program_name || "";
+  for (const m of view.messages) {
+    if (m.id <= lastId) continue;
+    lastId = m.id;
+    const crisis = /988/.test(m.body) && m.sender === "system";
+    thread.append(el("div", { class: `msg ${m.sender}${crisis ? " crisis" : ""}` }, m.body)); // textContent: no HTML injection
+  }
+  thread.scrollTop = thread.scrollHeight;
+  const key = JSON.stringify(view.ui) + view.status;
+  if (key !== currentUiKey) { currentUiKey = key; renderControls(view.ui, view.status); }
+}
+
+async function send(input) {
+  if (busy) return;
+  busy = true;
+  controls.querySelectorAll("button, textarea").forEach((x) => (x.disabled = true));
+  try { render(await api(`/input?after=${lastId}`, input)); }
+  catch { thread.append(el("div", { class: "msg system" }, "Hmm, something went wrong. Please try again.")); currentUiKey = ""; }
+  finally { busy = false; controls.querySelectorAll("button, textarea").forEach((x) => (x.disabled = false)); }
+}
+
+function textBox({ placeholder = "Type a message…", allowSkip = false } = {}) {
+  const ta = el("textarea", { placeholder, maxlength: "2000", "aria-label": "Your message" });
+  const submit = () => { const v = ta.value.trim(); if (v) { ta.value = ""; send({ kind: "text", value: v }); } };
+  ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } });
+  const frag = el("div", {}, el("div", { class: "row" }, ta, el("button", { class: "primary", onclick: submit }, "Send")));
+  if (allowSkip) frag.append(el("button", { class: "link", onclick: () => send({ kind: "skip" }) }, "I'd rather not say"));
+  setTimeout(() => ta.focus(), 0);
+  return frag;
+}
+
+function renderControls(ui, status) {
+  controls.replaceChildren();
+  switch (ui.kind) {
+    case "faces": {
+      const grid = el("div", { class: "faces", role: "group", "aria-label": "How are you feeling?" });
+      for (const f of ui.faces) {
+        grid.append(el("button", { class: "face", title: f.label, "aria-label": f.label,
+          onclick: () => send({ kind: "face", value: f.value }) }, f.emoji));
+      }
+      controls.append(grid, el("div", { class: "scale" }, el("span", {}, "Extremely upset"), el("span", {}, "Very happy")));
+      break;
+    }
+    case "text":
+      controls.append(textBox(ui));
+      break;
+    case "choices": {
+      const box = el("div", { class: "choices" });
+      for (const o of ui.options) box.append(el("button", { class: "choice", onclick: () => send({ kind: "choice", value: o }) }, o));
+      controls.append(box);
+      if (ui.allowText) controls.append(textBox({ placeholder: "Or tell us more…" }));
+      break;
+    }
+    case "chat":
+      controls.append(textBox());
+      break;
+    case "link":
+      controls.append(el("div", { class: "done" },
+        el("button", { class: "primary", onclick: () => { chrome.tabs.create({ url: ui.url }); window.close(); } }, ui.label)));
+      break;
+    default:
+      controls.append(el("div", { class: "done" }, "You can always find me with the 🐱 icon in your toolbar.",
+        el("br"), el("button", { class: "primary", onclick: () => window.close() }, "Close")));
+  }
+}
+
+async function poll() {
+  try { if (!busy) render(await api(`?after=${lastId}`)); } catch {}
+  setTimeout(poll, POLL_MS);
+}
+
+api("").then((v) => { render(v); api("/opened", {}).catch(() => {}); }).catch(() => {
+  thread.append(el("div", { class: "msg system" }, "This check-in is no longer available."));
+}).finally(() => setTimeout(poll, POLL_MS));

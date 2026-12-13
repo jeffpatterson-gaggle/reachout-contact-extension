@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "serverUrl": {
+      "title": "ReachOut server URL",
+      "description": "Base URL of the ReachOut application server, e.g. https://reachout.gaggle.services",
+      "type": "string"
+    },
+    "authMode": {
+      "title": "Authentication mode",
+      "description": "google (production) or dev",
+      "type": "string",
+      "enum": ["google", "dev"]
+    },
+    "enrollmentKey": {
+      "title": "District enrollment key (dev mode only)",
+      "type": "string"
+    },
+    "chatUrl": {
+      "title": "ReachOut AI chat URL opened by the toolbar icon",
+      "type": "string"
+    }
+  }
+}

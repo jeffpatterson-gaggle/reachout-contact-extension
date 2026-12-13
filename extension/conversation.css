@@ -1,0 +1,31 @@
+:root {
+  --brand: #5b3ec9; --brand-2: #ede9fb; --ink: #1f1d2b; --muted: #6b6880; --bg: #faf9fd;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); }
+body { display: flex; flex-direction: column; }
+header { display: flex; gap: 10px; align-items: center; padding: 12px 14px; background: var(--brand); color: #fff; }
+header img { background: #fff; border-radius: 50%; padding: 2px; }
+.title { font-weight: 700; }
+.sub { font-size: 12px; opacity: .85; }
+main { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.msg { max-width: 85%; padding: 9px 12px; border-radius: 14px; line-height: 1.4; font-size: 14px; white-space: pre-wrap; }
+.msg.system, .msg.counselor { background: #fff; border: 1px solid #e6e3f2; align-self: flex-start; border-bottom-left-radius: 4px; }
+.msg.counselor::before { content: "Counselor"; display: block; font-size: 11px; color: var(--brand); font-weight: 600; margin-bottom: 2px; }
+.msg.student { background: var(--brand); color: #fff; align-self: flex-end; border-bottom-right-radius: 4px; }
+.msg.crisis { border: 2px solid #c0392b; background: #fff5f4; }
+footer { padding: 12px 14px; border-top: 1px solid #e6e3f2; background: #fff; }
+.faces { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.face { font-size: 28px; padding: 6px 0; border: 1px solid #e6e3f2; border-radius: 12px; background: #fff; cursor: pointer; transition: transform .1s; }
+.face:hover, .face:focus-visible { transform: scale(1.12); border-color: var(--brand); outline: none; }
+.scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 6px; }
+.choices { display: flex; flex-direction: column; gap: 6px; }
+button.choice { text-align: left; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--brand); background: var(--brand-2); color: var(--ink); font-size: 14px; cursor: pointer; }
+button.choice:hover { background: #ddd5fa; }
+.row { display: flex; gap: 6px; margin-top: 8px; }
+textarea { flex: 1; resize: none; height: 56px; padding: 8px 10px; border: 1px solid #d6d2e8; border-radius: 10px; font: inherit; font-size: 14px; }
+button.primary { background: var(--brand); color: #fff; border: 0; border-radius: 10px; padding: 0 14px; font-weight: 600; cursor: pointer; }
+button.link { background: none; border: 0; color: var(--muted); font-size: 12px; cursor: pointer; margin-top: 6px; }
+.done { text-align: center; color: var(--muted); font-size: 13px; }
+.done button { margin-top: 8px; padding: 8px 18px; }
