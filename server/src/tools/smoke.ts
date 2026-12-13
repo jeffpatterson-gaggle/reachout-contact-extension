@@ -89,10 +89,11 @@ await adm(`/admin/conversations/${start2.conversationId}/close`, {});
 
 // 5. Student edit is audited
 const st = (await adm(`/admin/students/${row.studentId}`)).data;
-const upd = await adm(`/admin/students/${row.studentId}`, { ...st, notes: "Updated by smoke test" }, "PUT");
+const note = `Updated by smoke test ${Date.now()}`;
+const upd = await adm(`/admin/students/${row.studentId}`, { ...st, notes: note }, "PUT");
 assert(upd.status === 200, "student profile updated");
 const audit = await adm(`/admin/audit?entity=student`);
-assert(audit.data.some((a: any) => a.entity_id === row.studentId && a.after?.notes === "Updated by smoke test"), "edit recorded in audit log");
+assert(audit.data.some((a: any) => a.entity_id === row.studentId && a.after?.notes === note), "edit recorded in audit log");
 
 // 6. Cooldown: heartbeats don't start a second ProActive within 20h
 await beat(device); await beat(device);

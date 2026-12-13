@@ -8,10 +8,16 @@ const env = (k: string, d?: string) => {
   return v;
 };
 
+/** Required at runtime only (not at build), so a missing value fails requests, not deploys. */
+export function sessionSecret(): string {
+  const v = process.env.SESSION_SECRET ?? "";
+  if (v.length < 32) throw new Error("SESSION_SECRET is missing or shorter than 32 characters");
+  return v;
+}
+
 export const config = {
   port: Number(env("PORT", "8080")),
   databaseUrl: process.env.DATABASE_URL ?? process.env.POSTGRES_URL ?? "",
-  sessionSecret: env("SESSION_SECRET"),
   publicBaseUrl: env("PUBLIC_BASE_URL", "http://localhost:8080"),
   googleClientId: env("GOOGLE_CLIENT_ID", ""),
   allowedHostedDomain: env("ALLOWED_HOSTED_DOMAIN", "gaggle.net"),

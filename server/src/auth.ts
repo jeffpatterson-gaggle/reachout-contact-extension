@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { OAuth2Client } from "google-auth-library";
-import { config } from "./config.js";
+import { config, sessionSecret } from "./config.js";
 import { one, q } from "./db.js";
 import { audit } from "./audit.js";
 
@@ -34,7 +34,7 @@ export async function startSession(res: Response, email: string, name: string) {
   if (!u.name && name) await q(`UPDATE users SET name=$1 WHERE id=$2`, [name, u.id]);
   await q(`UPDATE users SET last_login=now() WHERE id=$1`, [u.id]);
   const sess: SessionUser = { id: u.id, email: u.email, name: u.name || name, role: u.role };
-  const token = jwt.sign(sess, config.sessionSecret, { expiresIn: "10h" });
+  const token = jwt.sign(sess, sessionSecret(), { expiresIn: "10h" });
   res.cookie(COOKIE, token, {
     httpOnly: true, sameSite: "lax", secure: !!process.env.VERCEL || config.publicBaseUrl.startsWith("https"), maxAge: 10 * 3600_000,
   });
@@ -48,7 +48,7 @@ export async function readSession(req: Request): Promise<SessionUser | undefined
   const t = req.cookies?.[COOKIE];
   if (!t) return;
   try {
-    const s = jwt.verify(t, config.sessionSecret) as SessionUser;
+    const s = jwt.verify(t, sessionSecret()) as SessionUser;
     // Re-check that the account is still active and pick up role changes.
     const u = await one<SessionUser & { active: boolean }>(
       `SELECT id, email, name, role, active FROM users WHERE id=$1`, [s.id]);

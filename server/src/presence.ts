@@ -8,7 +8,7 @@
 // A student is "online" while device_presence.last_seen is within OFFLINE_AFTER_SECONDS.
 import jwt from "jsonwebtoken";
 import crypto from "node:crypto";
-import { config } from "./config.js";
+import { config, sessionSecret } from "./config.js";
 import { one, q } from "./db.js";
 import { hashToken } from "./programs/engine.js";
 
@@ -41,13 +41,13 @@ export async function verifyExtensionIdentity(body: any, authHeader?: string): P
 interface DeviceClaims { sid: number; kind: "device" }
 
 export function issueDeviceToken(studentId: number) {
-  return jwt.sign({ sid: studentId, kind: "device" } satisfies DeviceClaims, config.sessionSecret, { expiresIn: "12h" });
+  return jwt.sign({ sid: studentId, kind: "device" } satisfies DeviceClaims, sessionSecret(), { expiresIn: "12h" });
 }
 
 export function readDeviceToken(authHeader?: string): number | null {
   const t = String(authHeader ?? "").replace(/^Bearer\s+/i, "");
   try {
-    const c = jwt.verify(t, config.sessionSecret) as DeviceClaims;
+    const c = jwt.verify(t, sessionSecret()) as DeviceClaims;
     return c.kind === "device" ? c.sid : null;
   } catch { return null; }
 }
