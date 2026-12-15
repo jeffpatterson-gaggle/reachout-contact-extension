@@ -110,4 +110,7 @@ CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_log(entity, entity_id, crea
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ;
 ALTER TABLE conversations ALTER COLUMN token_hash DROP NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_presence_seen ON device_presence(last_seen);
+
+-- v0.3: testing aid — conversations before this time don't count toward the cooldown
+ALTER TABLE student_programs ADD COLUMN IF NOT EXISTS cooldown_reset_at TIMESTAMPTZ;
 `;

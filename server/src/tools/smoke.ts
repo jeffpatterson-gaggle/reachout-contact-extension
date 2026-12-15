@@ -100,5 +100,16 @@ await beat(device); await beat(device);
 const list = await adm(`/admin/conversations?program=reachout_proactive`);
 assert(list.data.filter((c: any) => c.student_id === row.studentId).length === 1, "cooldown prevents a repeat check-in");
 
+// 7. Cooldown reset (testing aid) lets ProActive start again on the next heartbeat
+const before = (await adm(`/admin/students/${row.studentId}`)).data.programStatus.find((p: any) => p.key === "reachout_proactive");
+assert(before.cooldownUntil, "student record shows ProActive cooling down");
+const rc = await adm(`/admin/students/${row.studentId}/reset-cooldown`, { programKey: "reachout_proactive" });
+assert(rc.status === 200 && rc.data.programs[0] === "reachout_proactive", "admin reset the ProActive cooldown");
+const again = (await beat(device)).data.conversation;
+const againConv = again && (await adm(`/admin/conversations/${again.conversationId}`)).data;
+assert(againConv?.program_key === "reachout_proactive", "next heartbeat starts a new ProActive check-in");
+const auditRc = await adm(`/admin/audit?entity=student`);
+assert(auditRc.data.some((a: any) => a.action === "reset_cooldown" && a.entity_id === row.studentId), "cooldown reset is in the edit log");
+
 console.log("\nAll smoke checks passed.");
 process.exit(0);

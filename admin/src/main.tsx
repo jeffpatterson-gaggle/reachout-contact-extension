@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, NavLink, Route, Routes, Navigate } from "react-router-dom";
-import { api, type Me } from "./api";
+import { api, type Me, SIGNED_OUT } from "./api";
 import "./styles.css";
 import Login from "./pages/Login";
 import Available from "./pages/Available";
@@ -21,15 +21,30 @@ export const useMe = () => useContext(MeCtx)!;
 function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   useEffect(() => { api<Me>("/auth/me").then(setMe).catch(() => setMe(null)); }, []);
+  // Any 401 from the API (session expired, account disabled) returns to the sign-in screen.
+  useEffect(() => {
+    const out = () => setMe(null);
+    window.addEventListener(SIGNED_OUT, out);
+    // Also re-check when the tab comes back into focus after being idle.
+    const onFocus = () => { if (document.visibilityState === "visible") api<Me>("/auth/me").catch(() => setMe(null)); };
+    document.addEventListener("visibilitychange", onFocus);
+    return () => { window.removeEventListener(SIGNED_OUT, out); document.removeEventListener("visibilitychange", onFocus); };
+  }, []);
+  // Remember a live session so the sign-in screen can say "your session ended" after an expiry.
+  useEffect(() => { if (me) sessionStorage.setItem("sca:was-signed-in", "1"); }, [me]);
   if (me === undefined) return <div className="center muted">Loading…</div>;
   if (!me) return <Login onLogin={setMe} />;
 
-  const logout = async () => { await api("/auth/logout", { body: {} }); setMe(null); };
+  const logout = async () => {
+    sessionStorage.removeItem("sca:was-signed-in");
+    await api("/auth/logout", { body: {} });
+    setMe(null);
+  };
   return (
     <MeCtx.Provider value={me}>
       <div className="shell">
         <nav className="side">
-          <div className="brand"><img src="/cat.png" alt="" width={26} /> ReachOut</div>
+          <div className="brand"><img src="/cat.png" alt="" width={26} /> Student Contact</div>
           <NavLink to="/" end>Available now</NavLink>
           <NavLink to="/students">Students</NavLink>
           <NavLink to="/conversations">Conversation log</NavLink>

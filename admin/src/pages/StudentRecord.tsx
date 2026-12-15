@@ -1,20 +1,28 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, DAYS, fmt } from "../api";
+import { api, fmt } from "../api";
+import { summarize } from "../components/ContactWindows";
 import { useMe } from "../main";
 
 export default function StudentRecord() {
   const { id } = useParams();
   const [s, setS] = useState<any>(null);
+  const [msg, setMsg] = useState("");
   const nav = useNavigate();
   const me = useMe();
   useEffect(() => { api(`/admin/students/${id}`).then(setS); }, [id]);
   if (!s) return <div className="muted">Loading…</div>;
 
+  const reload = async () => setS(await api(`/admin/students/${id}`));
+  const reset = async (programKey?: string) => {
+    const r = await api(`/admin/students/${id}/reset-cooldown`, { body: programKey ? { programKey } : {} });
+    setMsg(`Cooldown reset for ${r.programs.length} program${r.programs.length === 1 ? "" : "s"}. If the student is online and inside a contact window, the next check-in starts within about 30 seconds.`);
+    reload();
+  };
   const deactivate = async () => {
     if (!confirm("Deactivate this student? They will stop receiving pop-ups. History is kept.")) return;
     await api(`/admin/students/${id}`, { method: "DELETE" });
-    setS(await api(`/admin/students/${id}`));
+    reload();
   };
 
   return (
@@ -34,11 +42,34 @@ export default function StudentRecord() {
         <div className="card"><label>Status</label>
           {s.presence.online ? <span className="pill green">Online · {s.presence.idleState}</span> : <span className="pill gray">Offline</span>}
           <div className="small muted" style={{ marginTop: 6 }}>Local time: {s.localTime}</div></div>
-        <div className="card"><label>Programs</label>{s.programs.length ? s.programs.map((p: string) => <span key={p} className="pill">{p}</span>) : <span className="muted">None</span>}</div>
-        <div className="card"><label>Contact windows ({s.timezone})</label>
-          {s.availability.length === 0 && <span className="muted">None set</span>}
-          {s.availability.map((w: any, i: number) => <div key={i} className="small">{DAYS[w.day_of_week]} {w.start_time}–{w.end_time}</div>)}
+        <div className="card" style={{ gridColumn: "span 2" }}><label>Contact windows ({s.timezone})</label>
+          <div className="small">{summarize(s.availability)}</div>
         </div>
+      </div>
+
+      {msg && <div className="alert ok">{msg}</div>}
+      <div className="card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <label style={{ margin: 0 }}>Programs</label>
+          {me.role === "admin" && s.programStatus.some((p: any) => p.cooldownUntil) &&
+            <button onClick={() => reset()} title="Testing aid: lets automatic check-ins start again right away">Reset all cooldowns</button>}
+        </div>
+        {s.programStatus.length === 0 && <div className="muted">Not enrolled in any program.</div>}
+        <table style={{ marginTop: 8 }}>
+          <thead><tr><th>Program</th><th>Starts</th><th>Last contact</th><th>Next automatic check-in</th><th></th></tr></thead>
+          <tbody>
+            {s.programStatus.map((p: any) => (
+              <tr key={p.key}>
+                <td>{p.name}{!p.enabled && <span className="pill gray">disabled</span>}</td>
+                <td className="small">{p.autoInitiate ? `Automatically, at most every ${p.cooldownHours}h` : "When a counselor starts it"}</td>
+                <td className="small">{fmt(p.lastContact)}</td>
+                <td className="small">{!p.autoInitiate ? "—" : p.cooldownUntil ? <>Cooling down until {fmt(p.cooldownUntil)}</> : <span className="pill green">Ready</span>}
+                  {p.cooldownResetAt && <div className="muted">Cooldown last reset {fmt(p.cooldownResetAt)}</div>}</td>
+                <td>{me.role === "admin" && p.cooldownUntil && <button onClick={() => reset(p.key)}>Reset cooldown</button>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
       {s.notes && <div className="card"><label>Notes</label><div style={{ whiteSpace: "pre-wrap" }}>{s.notes}</div></div>}
 

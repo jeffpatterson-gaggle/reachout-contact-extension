@@ -6,7 +6,7 @@ import { audit } from "../audit.js";
 import { isValidTimezone, displayLocalTime } from "../availability.js";
 import { presenceOf } from "../presence.js";
 import { config } from "../config.js";
-import { availableNow, initiate, maintenance } from "../contact.js";
+import { availableNow, initiate, maintenance, programStatus, resetCooldown } from "../contact.js";
 import { addMessage } from "../programs/engine.js";
 
 export const admin = Router();
@@ -82,7 +82,7 @@ admin.get("/students/:id", anyStaff, wrap(async (req, res) => {
       WHERE c.student_id=$1 ORDER BY c.created_at DESC LIMIT 200`, [s.id]);
   const edits = await q(`SELECT id, actor_email, action, before, after, created_at FROM audit_log
                           WHERE entity='student' AND entity_id=$1 ORDER BY id DESC LIMIT 100`, [s.id]);
-  res.json({ ...s, presence: await presenceOf(s.id), localTime: displayLocalTime(s.timezone), conversations, edits });
+  res.json({ ...s, programStatus: await programStatus(s.id), presence: await presenceOf(s.id), localTime: displayLocalTime(s.timezone), conversations, edits });
 }));
 
 admin.post("/students", anyStaff, wrap(async (req, res) => {
@@ -115,6 +115,15 @@ admin.put("/students/:id", anyStaff, wrap(async (req, res) => {
   const after = await loadStudent(id);
   await audit(req.user, "student", id, "update", diffOnly(before, after), diffOnly(after, before));
   res.json(after);
+}));
+
+admin.post("/students/:id/reset-cooldown", adminOnly, wrap(async (req, res) => {
+  const id = Number(req.params.id);
+  const { programKey } = z.object({ programKey: z.string().optional() }).parse(req.body ?? {});
+  const reset = await resetCooldown(id, programKey);
+  if (!reset.length) return res.status(404).json({ error: "No matching enrollment" });
+  await audit(req.user, "student", id, "reset_cooldown", null, { programs: reset.map((r) => r.key) });
+  res.json({ ok: true, programs: reset.map((r) => r.key) });
 }));
 
 admin.delete("/students/:id", adminOnly, wrap(async (req, res) => {

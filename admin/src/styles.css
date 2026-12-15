@@ -55,3 +55,15 @@ label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); 
 pre.json { background: #fbfafe; border: 1px solid var(--line); border-radius: 8px; padding: 8px; font-size: 12px; white-space: pre-wrap; margin: 0; max-height: 200px; overflow: auto; }
 .login { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 32px; width: 380px; text-align: center; }
 .tabs { display: flex; gap: 6px; margin-bottom: 12px; } .tabs button.on { background: var(--brand-2); border-color: var(--brand); color: var(--brand); }
+
+.days { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.dayrow { display: grid; grid-template-columns: 160px 1fr; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); align-items: start; }
+.dayrow:last-child { border-bottom: 0; }
+.dayrow.on { background: #fcfbff; }
+.daytoggle { display: flex; gap: 8px; align-items: center; color: var(--ink); font-size: 14px; font-weight: 600; margin: 0; padding-top: 6px; }
+.daytoggle input { width: auto; }
+.ranges { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding-top: 2px; }
+.ranges > .muted { padding-top: 5px; }
+.range { display: flex; gap: 8px; align-items: center; }
+.range input[type=time] { width: 130px; }
+.alert { background: var(--brand-2); border: 1px solid #d6cdf7; }

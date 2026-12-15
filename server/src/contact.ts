@@ -24,7 +24,10 @@ async function contactableStudents(studentId?: number) {
                         FROM student_availability a WHERE a.student_id=s.id),'[]') AS windows,
             COALESCE((SELECT json_agg(json_build_object('key',p.key,'name',p.name,'id',p.id,'config',p.config,
                        'last_contact',(SELECT max(c.created_at) FROM conversations c
-                                        WHERE c.student_id=s.id AND c.program_id=p.id AND c.status<>'expired'))
+                                        WHERE c.student_id=s.id AND c.program_id=p.id AND c.status<>'expired'),
+                       'cooldown_from',(SELECT max(c.created_at) FROM conversations c
+                                        WHERE c.student_id=s.id AND c.program_id=p.id AND c.status<>'expired'
+                                          AND c.created_at > COALESCE(sp.cooldown_reset_at, '-infinity')))
                        ORDER BY p.id)
                         FROM student_programs sp JOIN programs p ON p.id=sp.program_id
                        WHERE sp.student_id=s.id AND p.enabled),'[]') AS programs
@@ -74,7 +77,7 @@ export async function maybeAutoStart(studentId: number) {
   for (const p of s.programs) {
     if (!p.config?.autoInitiate) continue;
     const hours = Number(p.config.cooldownHours ?? 20);
-    if (p.last_contact && Date.now() - new Date(p.last_contact).getTime() < hours * 3600_000) continue;
+    if (p.cooldown_from && Date.now() - new Date(p.cooldown_from).getTime() < hours * 3600_000) continue;
     await initiate(studentId, p.key, null).catch((e) => console.warn(`[auto] ${p.key} ${studentId}: ${e.message}`));
     return; // one at a time
   }
@@ -93,4 +96,34 @@ export async function maintenance(studentId?: number) {
   await q(`UPDATE conversations c SET status='dismissed', closed_at=now()
             WHERE c.status='open' AND COALESCE((SELECT max(created_at) FROM messages m
                   WHERE m.conversation_id=c.id), c.created_at) < now() - interval '60 minutes' ${scope}`);
+}
+
+/** Per-program automatic-start status for one student (student record screen). */
+export async function programStatus(studentId: number) {
+  const rows = await q(
+    `SELECT p.key, p.name, p.enabled, p.config, sp.cooldown_reset_at,
+            (SELECT max(c.created_at) FROM conversations c WHERE c.student_id=$1 AND c.program_id=p.id
+               AND c.status<>'expired') AS last_contact,
+            (SELECT max(c.created_at) FROM conversations c WHERE c.student_id=$1 AND c.program_id=p.id
+               AND c.status<>'expired' AND c.created_at > COALESCE(sp.cooldown_reset_at, '-infinity')) AS cooldown_from
+       FROM student_programs sp JOIN programs p ON p.id=sp.program_id
+      WHERE sp.student_id=$1 ORDER BY p.id`, [studentId]);
+  return rows.map((r) => {
+    const auto = !!r.config?.autoInitiate;
+    const hours = Number(r.config?.cooldownHours ?? 20);
+    const until = r.cooldown_from ? new Date(new Date(r.cooldown_from).getTime() + hours * 3600_000) : null;
+    return {
+      key: r.key, name: r.name, enabled: r.enabled, autoInitiate: auto, cooldownHours: hours,
+      lastContact: r.last_contact, cooldownResetAt: r.cooldown_reset_at,
+      cooldownUntil: auto && until && until.getTime() > Date.now() ? until.toISOString() : null,
+    };
+  });
+}
+
+/** Testing aid: let automatic programs start again right away. */
+export async function resetCooldown(studentId: number, programKey?: string) {
+  return q(
+    `UPDATE student_programs sp SET cooldown_reset_at = now()
+       FROM programs p WHERE p.id=sp.program_id AND sp.student_id=$1 AND ($2::text IS NULL OR p.key=$2)
+     RETURNING p.key`, [studentId, programKey ?? null]);
 }
