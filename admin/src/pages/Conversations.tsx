@@ -27,7 +27,7 @@ export default function Conversations() {
             <option value="">All programs</option>{programs.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
           </select>
           <select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} style={{ width: 140 }}>
-            <option value="">All statuses</option>{["pending", "open", "live", "completed", "dismissed", "expired"].map((s) => <option key={s}>{s}</option>)}
+            <option value="">All statuses</option>{["pending", "open", "live", "completed", "timed_out", "dismissed", "expired"].map((s) => <option key={s}>{s}</option>)}
           </select>
           <label className="checks" style={{ margin: 0 }}><span style={{ display: "flex", gap: 6, alignItems: "center", whiteSpace: "nowrap" }}>
             <input type="checkbox" style={{ width: "auto" }} checked={f.flagged} onChange={(e) => setF({ ...f, flagged: e.target.checked })} /> Unreviewed flags</span></label>

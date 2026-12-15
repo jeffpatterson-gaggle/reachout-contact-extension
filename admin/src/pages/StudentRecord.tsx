@@ -117,5 +117,5 @@ export default function StudentRecord() {
 
 export function Status({ s }: { s: string }) {
   const cls = s === "live" ? "amber" : s === "completed" ? "green" : s === "open" || s === "pending" ? "" : "gray";
-  return <span className={`pill ${cls}`}>{s}</span>;
+  return <span className={`pill ${cls}`}>{s === "timed_out" ? "timed out" : s}</span>;
 }

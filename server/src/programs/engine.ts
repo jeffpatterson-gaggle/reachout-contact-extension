@@ -246,7 +246,7 @@ export async function handleStudentInput(conversationId: number, input: StudentI
     if (!input.value) return;
   }
   const { ctx, handler } = await loadCtx(conversationId);
-  if (["completed", "dismissed", "expired"].includes(ctx.conv.status)) return;
+  if (["completed", "dismissed", "expired", "timed_out"].includes(ctx.conv.status)) return;
   if (ctx.conv.status === "pending") await ctx.setStatus("open");
   await handler.input(ctx, input);
 }

@@ -111,5 +111,24 @@ assert(againConv?.program_key === "reachout_proactive", "next heartbeat starts a
 const auditRc = await adm(`/admin/audit?entity=student`);
 assert(auditRc.data.some((a: any) => a.action === "reset_cooldown" && a.entity_id === row.studentId), "cooldown reset is in the edit log");
 
+// 8. Inactivity timeout (needs direct DB access to back-date the conversation; skipped otherwise)
+const { config: cfg } = await import("../config.js");
+if (cfg.databaseUrl) {
+  const { q: dbq, pool } = await import("../db.js");
+  await adm(`/admin/conversations/${again.conversationId}/close`, {});                       // end step 7's check-in
+  const live = await adm("/admin/initiate", { studentId: row.studentId, programKey: "absenteeism", options: { scenario: "missed_today" } });
+  const lc = (await beat(device)).data.conversation;
+  await ext(lc.conversationId, lc.token, { kind: "choice", value: "I'm not sure" });          // now live
+  await dbq(`UPDATE messages SET created_at = created_at - interval '21 minutes' WHERE conversation_id=$1`, [live.data.conversationId]);
+  await dbq(`UPDATE conversations SET opened_at = opened_at - interval '21 minutes', created_at = created_at - interval '21 minutes' WHERE id=$1`, [live.data.conversationId]);
+  const tv = await ext(lc.conversationId, lc.token);
+  assert(tv.status === "timed_out" && tv.ui.kind === "done", "idle live chat times out after 20 minutes");
+  assert(/no activity for 20 minutes/.test(tv.messages.at(-1).body), "student window explains the timeout");
+  const after = await ext(lc.conversationId, lc.token, { kind: "text", value: "hello?" });
+  assert(after.status === "timed_out" && !after.messages.some((m: any) => m.body === "hello?"), "input after timeout is ignored");
+  assert((await adm("/admin/available")).data.some((r: any) => r.studentId === row.studentId), "student is available again after timeout");
+  await pool.end();
+} else console.log("skip - inactivity timeout (no DATABASE_URL)");
+
 console.log("\nAll smoke checks passed.");
 process.exit(0);

@@ -83,7 +83,7 @@ export async function maybeAutoStart(studentId: number) {
   }
 }
 
-/** Housekeeping. Runs from heartbeats (per student), console reads, and the daily Vercel Cron. */
+/** Housekeeping. Runs on heartbeats and the student window (per student), console reads, and the daily Vercel Cron. */
 export async function maintenance(studentId?: number) {
   const scope = studentId ? `AND c.student_id=${Number(studentId)}` : "";
   // Never picked up by a heartbeat (student went offline).
@@ -92,10 +92,27 @@ export async function maintenance(studentId?: number) {
   // Delivered but never opened.
   await q(`UPDATE conversations c SET status='expired', closed_at=now()
             WHERE c.status='pending' AND c.delivered_at < now() - interval '10 minutes' ${scope}`);
-  // Opened but abandoned (laptop closed). Live counselor chats are left for counselors to close.
-  await q(`UPDATE conversations c SET status='dismissed', closed_at=now()
-            WHERE c.status='open' AND COALESCE((SELECT max(created_at) FROM messages m
-                  WHERE m.conversation_id=c.id), c.created_at) < now() - interval '60 minutes' ${scope}`);
+  // No interaction for CONVERSATION_TIMEOUT_MINUTES (default 20): end it — open check-ins and live chats alike.
+  // The student's window shows why; the conversation log shows status "timed_out".
+  await timeOutIdle(scope);
+}
+
+export const TIMEOUT_MESSAGE = (mins: number) =>
+  `This conversation ended because there was no activity for ${mins} minutes. ` +
+  "You can always find me with the cat icon in your toolbar. 🐱";
+
+async function timeOutIdle(scope: string) {
+  const mins = config.conversationTimeoutMinutes;
+  await q(
+    `WITH t AS (
+       UPDATE conversations c SET status='timed_out', closed_at=now()
+        WHERE c.status IN ('open','live')
+          AND COALESCE((SELECT max(m.created_at) FROM messages m WHERE m.conversation_id=c.id), c.opened_at, c.created_at)
+              < now() - make_interval(mins => $1) ${scope}
+        RETURNING c.id)
+     INSERT INTO messages (conversation_id, sender, body, meta)
+     SELECT id, 'system', $2, '{"ui":{"kind":"done"},"timeout":true}'::jsonb FROM t`,
+    [mins, TIMEOUT_MESSAGE(mins)]);
 }
 
 /** Per-program automatic-start status for one student (student record screen). */

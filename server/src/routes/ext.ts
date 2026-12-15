@@ -61,9 +61,10 @@ ext.post("/heartbeat", async (req, res) => {
 async function authorize(req: any, res: any): Promise<number | null> {
   const id = Number(req.params.id);
   const token = String(req.headers.authorization ?? "").replace(/^Bearer\s+/i, "");
-  const c = token ? await one(`SELECT id, token_hash, delivered_at FROM conversations WHERE id=$1`, [id]) : null;
+  const c = token ? await one(`SELECT id, student_id, token_hash, delivered_at FROM conversations WHERE id=$1`, [id]) : null;
   if (!c || !c.token_hash || c.token_hash !== hashToken(token)) { res.status(401).json({ error: "unauthorized" }); return null; }
   if (Date.now() - new Date(c.delivered_at).getTime() > 24 * 3600_000) { res.status(410).json({ error: "expired" }); return null; }
+  await maintenance(c.student_id);
   return id;
 }
 

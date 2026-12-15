@@ -29,4 +29,5 @@ export const config = {
   heartbeatSeconds: Number(env("HEARTBEAT_SECONDS", "30")),       // chrome.alarms minimum is 30s
   offlineAfterSeconds: Number(env("OFFLINE_AFTER_SECONDS", "75")),
   cronSecret: env("CRON_SECRET", ""),
+  conversationTimeoutMinutes: Number(env("CONVERSATION_TIMEOUT_MINUTES", "20")),
 };

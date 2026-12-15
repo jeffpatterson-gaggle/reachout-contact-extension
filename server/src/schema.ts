@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS conversations (
   program_id    INT NOT NULL REFERENCES programs(id),
   initiated_by  INT REFERENCES users(id),     -- NULL = scheduler (automatic)
   status        TEXT NOT NULL DEFAULT 'pending'
-                CHECK (status IN ('pending','open','live','completed','dismissed','expired')),
+                CHECK (status IN ('pending','open','live','completed','dismissed','expired','timed_out')),
   state         JSONB NOT NULL DEFAULT '{}',  -- program state machine
   mood_score    SMALLINT,
   flagged       BOOLEAN NOT NULL DEFAULT FALSE,
@@ -113,4 +113,9 @@ CREATE INDEX IF NOT EXISTS idx_presence_seen ON device_presence(last_seen);
 
 -- v0.3: testing aid — conversations before this time don't count toward the cooldown
 ALTER TABLE student_programs ADD COLUMN IF NOT EXISTS cooldown_reset_at TIMESTAMPTZ;
+
+-- v0.4: conversations end after a period with no interaction
+ALTER TABLE conversations DROP CONSTRAINT IF EXISTS conversations_status_check;
+ALTER TABLE conversations ADD CONSTRAINT conversations_status_check
+  CHECK (status IN ('pending','open','live','completed','dismissed','expired','timed_out'));
 `;

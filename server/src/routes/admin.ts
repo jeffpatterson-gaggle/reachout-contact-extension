@@ -73,6 +73,7 @@ admin.get("/students", anyStaff, wrap(async (req, res) => {
 }));
 
 admin.get("/students/:id", anyStaff, wrap(async (req, res) => {
+  await maintenance();
   const s = await loadStudent(Number(req.params.id));
   if (!s) return res.status(404).json({ error: "Not found" });
   const conversations = await q(
@@ -151,7 +152,7 @@ function diffOnly(a: any, b: any) {
 
 // ---------------- Availability + initiation ----------------
 admin.get("/available", anyStaff, wrap(async (_req, res) => { await maintenance(); res.json(await availableNow()); }));
-admin.get("/unavailable", anyStaff, wrap(async (_req, res) => res.json(await onlineButUnavailable())));
+admin.get("/unavailable", anyStaff, wrap(async (_req, res) => { await maintenance(); res.json(await onlineButUnavailable()); }));
 
 admin.post("/initiate", anyStaff, wrap(async (req, res) => {
   const body = z.object({
@@ -162,6 +163,7 @@ admin.post("/initiate", anyStaff, wrap(async (req, res) => {
 
 // ---------------- Conversations ----------------
 admin.get("/conversations", anyStaff, wrap(async (req, res) => {
+  await maintenance();
   const where: string[] = []; const params: any[] = [];
   if (req.query.flagged === "1") where.push(`c.flagged AND c.flag_ack_at IS NULL`);
   if (req.query.program) { params.push(req.query.program); where.push(`p.key=$${params.length}`); }
@@ -179,6 +181,7 @@ admin.get("/conversations", anyStaff, wrap(async (req, res) => {
 }));
 
 admin.get("/conversations/:id", anyStaff, wrap(async (req, res) => {
+  await maintenance();
   const c = await one(
     `SELECT c.*, p.name AS program, p.key AS program_key, s.first_name, s.last_name, s.school_name, s.timezone,
             u.email AS initiated_by_email, a.email AS flag_ack_by_email
@@ -291,6 +294,7 @@ admin.get("/audit", anyStaff, wrap(async (req, res) => {
 }));
 
 admin.get("/dashboard", anyStaff, wrap(async (_req, res) => {
+  await maintenance();
   const flagged = await q(
     `SELECT c.id, c.flag_reason, c.created_at, s.first_name, s.last_name, s.school_name, p.name AS program
        FROM conversations c JOIN students s ON s.id=c.student_id JOIN programs p ON p.id=c.program_id
