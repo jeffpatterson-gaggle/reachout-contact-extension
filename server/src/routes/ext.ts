@@ -5,7 +5,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { one, q } from "../db.js";
 import { config } from "../config.js";
-import { hashToken, conversationView, handleStudentInput } from "../programs/engine.js";
+import { hashToken, conversationView, handleStudentInput, addMessage } from "../programs/engine.js";
 import {
   verifyExtensionIdentity, issueDeviceToken, readDeviceToken, recordHeartbeat, takeDelivery,
 } from "../presence.js";
@@ -85,8 +85,12 @@ ext.post("/conversations/:id/opened", async (req, res) => {
 ext.post("/conversations/:id/closed", async (req, res) => {
   const id = await authorize(req, res);
   if (id === null) return;
-  // Student closed the window before finishing.
-  await q(`UPDATE conversations SET status='dismissed', closed_at=now() WHERE id=$1 AND status IN ('pending','open')`, [id]);
+  // Student closed the window: completed if they had responded (or it was informational), otherwise dismissed.
+  const closed = await q(
+    `UPDATE conversations SET closed_at=now(),
+            status = CASE WHEN state->>'answered'='true' OR state->>'informational'='true' THEN 'completed' ELSE 'dismissed' END
+      WHERE id=$1 AND status IN ('pending','open','live') RETURNING id`, [id]);
+  if (closed.length) await addMessage(id, "system", "Student closed the chat window.", { hidden: true, studentClosed: true });
   res.json({ ok: true });
 });
 

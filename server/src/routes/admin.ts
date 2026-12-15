@@ -300,8 +300,8 @@ admin.get("/dashboard", anyStaff, wrap(async (_req, res) => {
        FROM conversations c JOIN students s ON s.id=c.student_id JOIN programs p ON p.id=c.program_id
       WHERE c.flagged AND c.flag_ack_at IS NULL ORDER BY c.created_at DESC LIMIT 50`);
   const live = await q(
-    `SELECT c.id, c.created_at, s.first_name, s.last_name, p.name AS program
+    `SELECT c.id, c.created_at, c.status, s.first_name, s.last_name, p.name AS program
        FROM conversations c JOIN students s ON s.id=c.student_id JOIN programs p ON p.id=c.program_id
-      WHERE c.status='live' ORDER BY c.created_at DESC LIMIT 50`);
+      WHERE c.status IN ('open','live') ORDER BY c.created_at DESC LIMIT 50`);
   res.json({ flagged, live });
 }));

@@ -20,6 +20,7 @@ export const DEFAULT_PROGRAMS = [
     name: "ReachOut ProActive",
     description: "Daily mood check-in: 10-face scale, follow-up question from a rotating bank.",
     config: {
+      windowTitle: "ReachOut ProActive",
       autoInitiate: true,
       cooldownHours: 20,          // at most one check-in per ~day per student
       avoidRepeatLast: 5,         // don't reuse any of the student's last N questions
@@ -67,6 +68,7 @@ export const DEFAULT_PROGRAMS = [
     name: "ReachOut AI Chat",
     description: "Invites the student to talk to the ReachOut AI companion.",
     config: {
+      windowTitle: "ReachOut AI Initiated",
       autoInitiate: false,
       cooldownHours: 72,
       greeting:
@@ -81,6 +83,7 @@ export const DEFAULT_PROGRAMS = [
     name: "Safety Net",
     description: "Follow-up check-in tied to a Gaggle QCon or PSS alert category.",
     config: {
+      windowTitle: "SafetyNet Checkin",
       autoInitiate: false,       // initiated by a counselor against a specific alert
       cooldownHours: 24,
       categories: {
@@ -116,6 +119,7 @@ export const DEFAULT_PROGRAMS = [
     name: "Absenteeism",
     description: "Messages driven by school attendance data.",
     config: {
+      windowTitle: "Attendance",
       autoInitiate: false,       // becomes automatic once attendance feed is connected
       cooldownHours: 12,
       scenarios: {
@@ -141,3 +145,13 @@ export const DEFAULT_PROGRAMS = [
     },
   },
 ];
+
+/** Pop-up window title per program (admins can override with config.windowTitle). */
+export const DEFAULT_WINDOW_TITLES: Record<string, string> = {
+  reachout_proactive: "ReachOut ProActive",
+  reachout_ai: "ReachOut AI Initiated",
+  safety_net: "SafetyNet Checkin",
+  absenteeism: "Attendance",
+};
+export const windowTitleFor = (key: string, config: any) =>
+  (config?.windowTitle as string) || DEFAULT_WINDOW_TITLES[key] || "ReachOut";

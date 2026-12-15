@@ -85,8 +85,8 @@ async function heartbeat() {
   }
 }
 
-async function openConversation({ conversationId, token, apiBase }) {
-  const params = new URLSearchParams({ c: String(conversationId), t: token, api: apiBase });
+async function openConversation({ conversationId, token, apiBase, windowTitle }) {
+  const params = new URLSearchParams({ c: String(conversationId), t: token, api: apiBase, n: windowTitle || "ReachOut" });
   const base = { url: chrome.runtime.getURL(`conversation.html?${params}`), type: "popup", focused: true };
   let win;
   try {

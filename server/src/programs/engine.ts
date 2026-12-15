@@ -1,15 +1,16 @@
 import crypto from "node:crypto";
 import { q, one } from "../db.js";
 import { screenText, CRISIS_MESSAGE } from "../safety.js";
-import { FACES } from "./defaults.js";
+import { FACES, windowTitleFor } from "./defaults.js";
 
 // ---------- UI directives the extension window knows how to render ----------
 export type UI =
   | { kind: "faces"; faces: typeof FACES }
   | { kind: "text"; placeholder?: string; allowSkip?: boolean }
   | { kind: "choices"; options: string[]; allowText?: boolean }
-  | { kind: "chat" }                       // live free-text chat with a counselor
+  | { kind: "chat"; placeholder?: string } // free-text chat; counselors can reply
   | { kind: "link"; url: string; label: string }
+  | { kind: "redirect"; url: string }      // open this URL in a new pop-up and close the conversation window
   | { kind: "done" };
 
 export type StudentInput =
@@ -68,6 +69,8 @@ async function screenAndRespond(ctx: Ctx, text: string): Promise<boolean> {
   return true;
 }
 
+const CHAT_AFTER_CHECKIN: UI = { kind: "chat", placeholder: "Want to say more? Type here — a counselor may reply." };
+
 // ---------- Program handlers ----------
 const handlers: Record<string, Handler> = {
   reachout_proactive: {
@@ -106,8 +109,8 @@ const handlers: Record<string, Handler> = {
           await ctx.setState({ step: "offer" });
           return;
         }
-        await ctx.say(fill(ctx.cfg.closings[bucket], ctx.student), { kind: "done" });
-        await ctx.setStatus("completed");
+        await ctx.say(fill(ctx.cfg.closings[bucket], ctx.student), CHAT_AFTER_CHECKIN);
+        await ctx.setState({ step: "chat" });
         return;
       }
       if (step === "offer" && input.kind === "choice") {
@@ -117,12 +120,12 @@ const handlers: Record<string, Handler> = {
           await ctx.say("Okay. A counselor will reach out soon. You can also type here if you'd like.", { kind: "chat" });
           await ctx.setStatus("live");
         } else {
-          await ctx.say("That's okay. I'm here whenever you need me — just click the cat icon. 🐱", { kind: "done" });
-          await ctx.setStatus("completed");
+          await ctx.say("That's okay. I'm here whenever you need me — just click the cat icon. 🐱", CHAT_AFTER_CHECKIN);
         }
+        await ctx.setState({ step: "chat" });
         return;
       }
-      if (ctx.conv.status === "live" && input.kind === "text") {
+      if ((step === "chat" || ctx.conv.status === "live") && input.kind === "text") {
         await addMessage(ctx.conv.id, "student", input.value);
         await screenAndRespond(ctx, input.value);
       }
@@ -138,7 +141,8 @@ const handlers: Record<string, Handler> = {
       if (input.kind !== "choice") return;
       await addMessage(ctx.conv.id, "student", input.value);
       if (input.value === ctx.cfg.acceptLabel) {
-        await ctx.say("Great! Opening ReachOut chat…", { kind: "link", url: ctx.cfg.chatUrl, label: "Open ReachOut" });
+        // No reply: the window opens the ReachOut AI pop-up and closes itself.
+        await ctx.say("", { kind: "redirect", url: ctx.cfg.chatUrl }, { hidden: true });
       } else {
         await ctx.say("No problem. I'm always here — just click the cat icon. 🐱", { kind: "done" });
       }
@@ -152,7 +156,6 @@ const handlers: Record<string, Handler> = {
       const cat = ctx.cfg.categories[catKey] ?? ctx.cfg.categories.general;
       await ctx.setState({ category: catKey, alertRef: ctx.options.alertRef ?? null });
       await ctx.say(fill(pick(cat.openers), ctx.student), { kind: "chat" });
-      await ctx.setStatus("live");
     },
     async input(ctx, input) {
       // Prototype: live chat with a counselor. Phase 2: AI agent replies, counselor oversight.
@@ -170,8 +173,9 @@ const handlers: Record<string, Handler> = {
       if (sc.choices?.length) {
         await ctx.say(fill(sc.message, ctx.student), { kind: "choices", options: sc.choices, allowText: !!sc.allowText });
       } else {
+        // Informational only: closing the window (or the timeout) completes it.
         await ctx.say(fill(sc.message, ctx.student), { kind: "done" });
-        await ctx.setStatus("completed");
+        await ctx.setState({ informational: true });
       }
     },
     async input(ctx, input) {
@@ -249,18 +253,24 @@ export async function handleStudentInput(conversationId: number, input: StudentI
   if (["completed", "dismissed", "expired", "timed_out"].includes(ctx.conv.status)) return;
   if (ctx.conv.status === "pending") await ctx.setStatus("open");
   await handler.input(ctx, input);
+  if (!ctx.conv.state.answered) await ctx.setState({ answered: true });
 }
 
 /** What the student window needs to render. */
 export async function conversationView(conversationId: number, afterId = 0) {
-  const conv = await one(`SELECT c.id, c.status, p.key AS program, p.name AS program_name
+  const conv = await one(`SELECT c.id, c.status, COALESCE(c.state->>'answered','false')='true' AS answered,
+                                 p.key AS program, p.name AS program_name, p.config
                             FROM conversations c JOIN programs p ON p.id=c.program_id WHERE c.id=$1`, [conversationId]);
+  const window_title = windowTitleFor(conv.program, conv.config);
+  delete conv.config;
   const msgs = await q(`SELECT id, sender, body, meta, created_at FROM messages
                          WHERE conversation_id=$1 AND id>$2 ORDER BY id`, [conversationId, afterId]);
   const lastUi = await one<{ ui: UI }>(
     `SELECT meta->'ui' AS ui FROM messages WHERE conversation_id=$1 AND meta ? 'ui' ORDER BY id DESC LIMIT 1`,
     [conversationId]);
   // Students never see internal metadata (bucket, question ids).
-  const messages = msgs.map((m: any) => ({ id: m.id, sender: m.sender, body: m.body, created_at: m.created_at }));
-  return { ...conv, messages, ui: lastUi?.ui ?? { kind: "done" } };
+  const messages = msgs.filter((m: any) => !m.meta?.hidden)
+    .map((m: any) => ({ id: m.id, sender: m.sender, body: m.body, created_at: m.created_at }));
+  const lastId = msgs.length ? msgs[msgs.length - 1].id : afterId;
+  return { ...conv, window_title, messages, lastId, ui: lastUi?.ui ?? { kind: "done" } };
 }

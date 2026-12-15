@@ -3,6 +3,10 @@ import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import { useMe } from "../main";
 
+const DEFAULT_TITLES: Record<string, string> = {
+  reachout_proactive: "ReachOut ProActive", reachout_ai: "ReachOut AI Initiated",
+  safety_net: "SafetyNet Checkin", absenteeism: "Attendance",
+};
 const BUCKETS = [["high", "Happy faces (top)"], ["mid", "Middle faces"], ["low", "Sad faces (bottom)"]] as const;
 
 export default function ProgramEdit() {
@@ -57,6 +61,8 @@ export default function ProgramEdit() {
           <div className="grid2">
             <div className="field"><label>Name</label><input value={p.name} onChange={(e) => setP({ ...p, name: e.target.value })} /></div>
             <div className="field"><label>Description</label><input value={p.description} onChange={(e) => setP({ ...p, description: e.target.value })} /></div>
+            <div className="field"><label>Pop-up window title (what the student sees)</label>
+              <input value={cfg.windowTitle ?? ""} placeholder={DEFAULT_TITLES[p.key] ?? "ReachOut"} onChange={(e) => setCfg({ windowTitle: e.target.value })} /></div>
           </div>
           <div className="checks">
             <label><input type="checkbox" checked={p.enabled} onChange={(e) => setP({ ...p, enabled: e.target.checked })} /> Enabled</label>

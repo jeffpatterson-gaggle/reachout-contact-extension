@@ -88,7 +88,8 @@ export async function maintenance(studentId?: number) {
   const scope = studentId ? `AND c.student_id=${Number(studentId)}` : "";
   // Never picked up by a heartbeat (student went offline).
   await q(`UPDATE conversations c SET status='expired', closed_at=now()
-            WHERE c.status='pending' AND c.delivered_at IS NULL AND c.created_at < now() - interval '3 minutes' ${scope}`);
+            WHERE c.status IN ('pending','open','live') AND c.delivered_at IS NULL
+              AND c.created_at < now() - interval '3 minutes' ${scope}`);
   // Delivered but never opened.
   await q(`UPDATE conversations c SET status='expired', closed_at=now()
             WHERE c.status='pending' AND c.delivered_at < now() - interval '10 minutes' ${scope}`);
@@ -105,8 +106,11 @@ async function timeOutIdle(scope: string) {
   const mins = config.conversationTimeoutMinutes;
   await q(
     `WITH t AS (
-       UPDATE conversations c SET status='timed_out', closed_at=now()
-        WHERE c.status IN ('open','live')
+       UPDATE conversations c
+          SET status = CASE WHEN c.state->>'answered'='true' OR c.state->>'informational'='true'
+                            THEN 'completed' ELSE 'timed_out' END,
+              closed_at=now()
+        WHERE c.status IN ('open','live') AND c.delivered_at IS NOT NULL
           AND COALESCE((SELECT max(m.created_at) FROM messages m WHERE m.conversation_id=c.id), c.opened_at, c.created_at)
               < now() - make_interval(mins => $1) ${scope}
         RETURNING c.id)

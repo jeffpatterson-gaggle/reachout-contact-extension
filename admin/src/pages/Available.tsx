@@ -42,8 +42,8 @@ export default function Available() {
       )}
       {dash.live.length > 0 && (
         <div className="card">
-          <strong>Live conversations</strong>{" "}
-          {dash.live.map((c) => <Link key={c.id} className="pill" to={`/conversations/${c.id}`}>{c.first_name} {c.last_name} · {c.program}</Link>)}
+          <strong>Active conversations</strong>{" "}
+          {dash.live.map((c) => <Link key={c.id} className={`pill${c.status === "live" ? " amber" : ""}`} to={`/conversations/${c.id}`}>{c.first_name} {c.last_name} · {c.program}{c.status === "live" ? " · live" : ""}</Link>)}
         </div>
       )}
       <div className="head">

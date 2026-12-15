@@ -11,6 +11,7 @@ import crypto from "node:crypto";
 import { config, sessionSecret } from "./config.js";
 import { one, q } from "./db.js";
 import { hashToken } from "./programs/engine.js";
+import { windowTitleFor } from "./programs/defaults.js";
 
 export type IdleState = "active" | "idle" | "locked";
 
@@ -76,10 +77,13 @@ export const ONLINE_SQL = `EXISTS (SELECT 1 FROM device_presence dp WHERE dp.stu
 /** Hand the oldest undelivered pending conversation to the extension, issuing its window token. */
 export async function takeDelivery(studentId: number, apiBase: string = config.publicBaseUrl) {
   const token = crypto.randomBytes(24).toString("base64url");
-  const c = await one<{ id: number }>(
-    `UPDATE conversations SET delivered_at=now(), token_hash=$2
-      WHERE id = (SELECT id FROM conversations WHERE student_id=$1 AND status='pending' AND delivered_at IS NULL
-                   ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-      RETURNING id`, [studentId, hashToken(token)]);
-  return c ? { conversationId: c.id, token, apiBase } : null;
+  // Any not-yet-delivered conversation that is still active, whatever state its opening step left it in.
+  const c = await one<{ id: number; key: string; config: any }>(
+    `WITH d AS (
+       UPDATE conversations SET delivered_at=now(), token_hash=$2
+        WHERE id = (SELECT id FROM conversations WHERE student_id=$1 AND delivered_at IS NULL
+                      AND status IN ('pending','open','live') ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+        RETURNING id, program_id)
+     SELECT d.id, p.key, p.config FROM d JOIN programs p ON p.id=d.program_id`, [studentId, hashToken(token)]);
+  return c ? { conversationId: c.id, token, apiBase, windowTitle: windowTitleFor(c.key, c.config) } : null;
 }

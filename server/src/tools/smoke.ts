@@ -55,7 +55,8 @@ assert((await ext(start.conversationId, "bad-token")).error === "unauthorized", 
 v = await ext(start.conversationId, start.token, { kind: "face", value: 9 });
 assert(v.ui.kind === "text" && /happy|best|forward|good/i.test(v.messages.at(-1).body), "happy face → happy-bank question");
 v = await ext(start.conversationId, start.token, { kind: "text", value: "Made the soccer team" });
-assert(v.status === "completed" && v.ui.kind === "done", "answer completes the check-in");
+assert(v.status === "open" && v.ui.kind === "chat", "after answering, ProActive stays open for chat");
+assert(v.window_title === "ReachOut ProActive" && start.windowTitle === "ReachOut ProActive", "ProActive window title");
 
 // 4. Console: sign in, see history, start Absenteeism manually, risk-language flag
 assert((await adm("/admin/available")).status === 401, "admin API requires sign-in");
@@ -63,7 +64,13 @@ const login = await adm("/auth/dev-login", { email: ADMIN });
 assert(login.status === 200 && login.data.role === "admin", "admin dev login");
 
 const conv = await adm(`/admin/conversations/${start.conversationId}`);
-assert(conv.data.mood_score === 9 && conv.data.messages.length === 5, "conversation logged with mood + 5 messages");
+assert(conv.data.mood_score === 9 && conv.data.messages.length >= 5, "conversation logged with mood + messages");
+
+await adm(`/admin/conversations/${start.conversationId}/messages`, { body: "Glad to hear it! What position?" });
+v = await ext(start.conversationId, start.token);
+assert(v.status === "live" && v.messages.some((m: any) => m.sender === "counselor"), "counselor can reply in a ProActive check-in");
+await post(`/conversations/${start.conversationId}/closed`, {}, start.token);
+assert((await adm(`/admin/conversations/${start.conversationId}`)).data.status === "completed", "student closing an answered check-in = completed");
 
 const avail = await adm("/admin/available");
 const row = avail.data.find((r: any) => r.programKey === "absenteeism");
@@ -111,22 +118,62 @@ assert(againConv?.program_key === "reachout_proactive", "next heartbeat starts a
 const auditRc = await adm(`/admin/audit?entity=student`);
 assert(auditRc.data.some((a: any) => a.action === "reset_cooldown" && a.entity_id === row.studentId), "cooldown reset is in the edit log");
 
+// 9. Other students: Safety Net + perfect-week Absenteeism are delivered; AI "Yes" redirects
+{
+  const jordan = (await session("jordan.sample@demo-district.example")).data.deviceToken;
+  const auto = (await beat(jordan)).data.conversation;                                       // auto ProActive
+  if (auto) await post(`/conversations/${auto.conversationId}/closed`, {}, auto.token);
+  const jordanId = (await adm("/admin/students?q=jordan")).data[0].id;
+  const sn = await adm("/admin/initiate", { studentId: jordanId, programKey: "safety_net", options: { category: "bullying" } });
+  assert(sn.status === 200, "counselor started Safety Net");
+  const snd = (await beat(jordan)).data.conversation;
+  assert(snd?.conversationId === sn.data.conversationId && snd.windowTitle === "SafetyNet Checkin", "Safety Net is delivered, titled 'SafetyNet Checkin'");
+  let sv = await ext(snd.conversationId, snd.token);
+  assert(sv.ui.kind === "chat" && sv.answered === false, "Safety Net opens as a chat, not yet answered");
+  await post(`/conversations/${snd.conversationId}/closed`, {}, snd.token);
+  assert((await adm(`/admin/conversations/${snd.conversationId}`)).data.status === "dismissed", "closing without answering = dismissed");
+
+  const riley = (await session("riley.example@demo-district.example")).data.deviceToken;
+  await beat(riley);
+  const rileyId = (await adm("/admin/students?q=riley")).data[0].id;
+  const ai = await adm("/admin/initiate", { studentId: rileyId, programKey: "reachout_ai" });
+  const aid = (await beat(riley)).data.conversation;
+  assert(aid?.conversationId === ai.data.conversationId && aid.windowTitle === "ReachOut AI Initiated", "AI window titled 'ReachOut AI Initiated'");
+  const av = await ext(aid.conversationId, aid.token, { kind: "choice", value: "Yes, let's talk" });
+  assert(av.ui.kind === "redirect" && /demo\.ai\.reachout/.test(av.ui.url), "AI 'Yes' → open ReachOut AI pop-up");
+  assert(!av.messages.some((m: any) => m.sender === "system" && m.id > 0 && m.body === ""), "no visible reply after 'Yes'");
+}
+{
+  await adm(`/admin/conversations/${again.conversationId}/close`, {});
+  const pw = await adm("/admin/initiate", { studentId: row.studentId, programKey: "absenteeism", options: { scenario: "perfect_week" } });
+  const pwd = (await beat(device)).data.conversation;
+  assert(pwd?.conversationId === pw.data.conversationId && pwd.windowTitle === "Attendance", "perfect-week message delivered, titled 'Attendance'");
+  await post(`/conversations/${pwd.conversationId}/closed`, {}, pwd.token);
+  assert((await adm(`/admin/conversations/${pwd.conversationId}`)).data.status === "completed", "closing an informational message = completed");
+}
+
 // 8. Inactivity timeout (needs direct DB access to back-date the conversation; skipped otherwise)
 const { config: cfg } = await import("../config.js");
 if (cfg.databaseUrl) {
   const { q: dbq, pool } = await import("../db.js");
-  await adm(`/admin/conversations/${again.conversationId}/close`, {});                       // end step 7's check-in
   const live = await adm("/admin/initiate", { studentId: row.studentId, programKey: "absenteeism", options: { scenario: "missed_today" } });
   const lc = (await beat(device)).data.conversation;
   await ext(lc.conversationId, lc.token, { kind: "choice", value: "I'm not sure" });          // now live
   await dbq(`UPDATE messages SET created_at = created_at - interval '21 minutes' WHERE conversation_id=$1`, [live.data.conversationId]);
   await dbq(`UPDATE conversations SET opened_at = opened_at - interval '21 minutes', created_at = created_at - interval '21 minutes' WHERE id=$1`, [live.data.conversationId]);
   const tv = await ext(lc.conversationId, lc.token);
-  assert(tv.status === "timed_out" && tv.ui.kind === "done", "idle live chat times out after 20 minutes");
+  assert(tv.status === "completed" && tv.ui.kind === "done", "idle answered chat ends after 20 minutes (completed)");
   assert(/no activity for 20 minutes/.test(tv.messages.at(-1).body), "student window explains the timeout");
   const after = await ext(lc.conversationId, lc.token, { kind: "text", value: "hello?" });
-  assert(after.status === "timed_out" && !after.messages.some((m: any) => m.body === "hello?"), "input after timeout is ignored");
+  assert(after.status === "completed" && !after.messages.some((m: any) => m.body === "hello?"), "input after timeout is ignored");
   assert((await adm("/admin/available")).data.some((r: any) => r.studentId === row.studentId), "student is available again after timeout");
+  // Never answered → timed_out
+  const un = await adm("/admin/initiate", { studentId: row.studentId, programKey: "absenteeism", options: { scenario: "missed_today" } });
+  const ud = (await beat(device)).data.conversation;
+  await post(`/conversations/${ud.conversationId}/opened`, {}, ud.token);
+  await dbq(`UPDATE messages SET created_at = created_at - interval '21 minutes' WHERE conversation_id=$1`, [un.data.conversationId]);
+  await dbq(`UPDATE conversations SET opened_at = opened_at - interval '21 minutes' WHERE id=$1`, [un.data.conversationId]);
+  assert((await ext(ud.conversationId, ud.token)).status === "timed_out", "unanswered conversation ends as timed_out");
   await pool.end();
 } else console.log("skip - inactivity timeout (no DATABASE_URL)");
 

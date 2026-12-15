@@ -67,3 +67,5 @@ pre.json { background: #fbfafe; border: 1px solid var(--line); border-radius: 8p
 .range { display: flex; gap: 8px; align-items: center; }
 .range input[type=time] { width: 130px; }
 .alert { background: var(--brand-2); border: 1px solid #d6cdf7; }
+
+.bubble.note { background: transparent; border: 1px dashed var(--line); color: var(--muted); font-style: italic; align-self: center; }

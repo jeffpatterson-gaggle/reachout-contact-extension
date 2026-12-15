@@ -34,6 +34,16 @@ export default function ConversationDetail() {
         </div>
         {active && <button onClick={close}>End conversation</button>}
       </div>
+      <div className="card small" style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
+        <div><label>Created</label>{fmt(c.created_at)}</div>
+        <div><label>Delivered to student's computer</label>
+          {c.delivered_at ? fmt(c.delivered_at)
+            : c.status === "expired" ? <span className="pill red">Never delivered — the extension didn't check in within 3 minutes</span>
+            : <span className="pill amber">Waiting for the extension to check in (up to 30 seconds)…</span>}</div>
+        <div><label>Opened on screen</label>{c.opened_at ? fmt(c.opened_at)
+          : c.delivered_at && c.status === "expired" ? <span className="pill red">Delivered but never opened</span> : "—"}</div>
+        <div><label>Ended</label>{c.closed_at ? fmt(c.closed_at) : "—"}</div>
+      </div>
       {c.flagged && (
         <div className="alert red" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
           <div><strong>Flagged:</strong> {c.flag_reason}
@@ -44,8 +54,9 @@ export default function ConversationDetail() {
       <div className="card">
         <div className="thread">
           {c.messages.map((m: any) => (
-            <div key={m.id} className={`bubble ${m.sender}`}>
-              {m.body}
+            <div key={m.id} className={`bubble ${m.sender}${m.meta?.hidden ? " note" : ""}`}>
+              {m.meta?.ui?.kind === "redirect" ? "→ Student chose to talk; ReachOut AI chat opened in a new window."
+                : m.body}
               <div className="meta">{m.sender === "counselor" ? m.counselor_name || "Counselor" : m.sender} · {new Date(m.created_at).toLocaleTimeString()}
                 {m.meta?.bucket && ` · ${m.meta.bucket} bank (${m.meta.questionId})`}</div>
             </div>
