@@ -48,9 +48,20 @@ export default function StudentRecord() {
       </div>
 
       {msg && <div className="alert ok">{msg}</div>}
+      {s.activeConversation && (
+        <div className="alert" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          <div>Open <strong>{s.activeConversation.program}</strong> conversation (<span className="pill amber">{s.activeConversation.status}</span>) since {fmt(s.activeConversation.created_at)}.
+            <div className="small muted">A student can have one conversation at a time. No new conversation can start until this one ends.</div></div>
+          <div style={{ display: "flex", gap: 8, whiteSpace: "nowrap" }}>
+            <Link className="btn" to={`/conversations/${s.activeConversation.id}`}>Open</Link>
+            <button onClick={async () => { await api(`/admin/conversations/${s.activeConversation.id}/close`, { body: {} }); setMsg("Conversation ended."); reload(); }}>End conversation</button>
+          </div>
+        </div>
+      )}
       <div className="card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <label style={{ margin: 0 }}>Programs</label>
+          <div><label style={{ margin: 0 }}>Programs</label>
+            <div className="small muted">Cooldowns apply only to programs that start automatically. Counselor-started programs can be sent any time the student is available.</div></div>
           {me.role === "admin" && s.programStatus.some((p: any) => p.cooldownUntil) &&
             <button onClick={() => reset()} title="Testing aid: lets automatic check-ins start again right away">Reset all cooldowns</button>}
         </div>

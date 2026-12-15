@@ -127,3 +127,32 @@ export async function resetCooldown(studentId: number, programKey?: string) {
        FROM programs p WHERE p.id=sp.program_id AND sp.student_id=$1 AND ($2::text IS NULL OR p.key=$2)
      RETURNING p.key`, [studentId, programKey ?? null]);
 }
+
+/** Online students who are NOT on Available now, with the reason — so counselors (and testers) can see why. */
+export async function onlineButUnavailable() {
+  const rows = await q(
+    `SELECT s.id, s.first_name, s.last_name, s.school_name, s.timezone, s.active, dp.idle_state,
+            COALESCE((SELECT json_agg(json_build_object('day_of_week',a.day_of_week,
+                       'start_time',a.start_time::text,'end_time',a.end_time::text))
+                        FROM student_availability a WHERE a.student_id=s.id),'[]') AS windows,
+            (SELECT count(*) FROM student_programs sp JOIN programs p ON p.id=sp.program_id
+              WHERE sp.student_id=s.id AND p.enabled)::int AS programs,
+            (SELECT json_build_object('id',c.id,'status',c.status,'program',p.name,'created_at',c.created_at)
+               FROM conversations c JOIN programs p ON p.id=c.program_id
+              WHERE c.student_id=s.id AND c.status IN ${ACTIVE} ORDER BY c.created_at DESC LIMIT 1) AS conversation
+       FROM students s JOIN device_presence dp ON dp.student_id=s.id
+      WHERE ${ONLINE_SQL}`);
+  const out = [];
+  for (const r of rows) {
+    let reason: string | null = null;
+    if (!r.active) reason = "Student is deactivated";
+    else if (r.conversation) reason = "conversation";
+    else if (r.idle_state !== "active") reason = `Computer is ${r.idle_state}`;
+    else if (!r.programs) reason = "Not enrolled in an enabled program";
+    else if (!inWindow(r.windows as Window[], r.timezone)) reason = "Outside contact window";
+    if (!reason) continue;
+    out.push({ studentId: r.id, firstName: r.first_name, lastName: r.last_name, school: r.school_name,
+      localTime: displayLocalTime(r.timezone), reason, conversation: r.conversation });
+  }
+  return out;
+}

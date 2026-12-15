@@ -9,6 +9,7 @@ interface Row {
 
 export default function Available() {
   const [rows, setRows] = useState<Row[]>([]);
+  const [blocked, setBlocked] = useState<any[]>([]);
   const [dash, setDash] = useState<{ flagged: any[]; live: any[] }>({ flagged: [], live: [] });
   const [programs, setPrograms] = useState<Record<string, any>>({});
   const [pending, setPending] = useState<Row | null>(null);
@@ -17,6 +18,7 @@ export default function Available() {
 
   const load = () => {
     api<Row[]>("/admin/available").then(setRows);
+    api<any[]>("/admin/unavailable").then(setBlocked);
     api("/admin/dashboard").then(setDash);
   };
   useEffect(() => {
@@ -62,6 +64,31 @@ export default function Available() {
           ))}
         </tbody>
       </table>
+      {blocked.length > 0 && (
+        <>
+          <h2>Online but not available</h2>
+          <table>
+            <thead><tr><th>Student</th><th>School</th><th>Current local time</th><th>Why not available</th><th></th></tr></thead>
+            <tbody>
+              {blocked.map((b) => (
+                <tr key={b.studentId}>
+                  <td><Link to={`/students/${b.studentId}`}>{b.firstName} {b.lastName}</Link></td>
+                  <td>{b.school}</td><td>{b.localTime}</td>
+                  <td>{b.reason === "conversation"
+                    ? <>Already in a <strong>{b.conversation.program}</strong> conversation (<span className="pill amber">{b.conversation.status}</span>) since {fmt(b.conversation.created_at)}</>
+                    : b.reason}</td>
+                  <td style={{ whiteSpace: "nowrap" }}>{b.reason === "conversation" && (
+                    <>
+                      <Link className="btn" to={`/conversations/${b.conversation.id}`}>Open</Link>{" "}
+                      <button onClick={async () => { await api(`/admin/conversations/${b.conversation.id}/close`, { body: {} }); setMsg(`Ended conversation #${b.conversation.id}.`); load(); }}>End conversation</button>
+                    </>
+                  )}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
       {pending && (
         <InitiateModal row={pending} program={programs[pending.programKey]} onClose={() => setPending(null)}
           onStarted={(id) => { setPending(null); setMsg(`Started conversation #${id}.`); load(); nav(`/conversations/${id}`); }} />
