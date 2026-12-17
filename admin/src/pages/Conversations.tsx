@@ -42,7 +42,7 @@ export default function Conversations() {
               <td className="muted">{c.id}</td><td className="small">{fmt(c.created_at)}</td>
               <td>{c.first_name} {c.last_name}<div className="small muted">{c.school_name}</div></td>
               <td>{c.program}</td><td><Status s={c.status} /></td>
-              <td>{c.mood_score ? `${c.mood_score}/10` : "—"}</td><td>{c.message_count}</td>
+              <td>{c.mood_score ? `${c.mood_score}/${c.mood_scale}` : "—"}</td><td>{c.message_count}</td>
               <td className="small">{c.initiated_by_email ?? "Automatic"}</td>
               <td>{c.flagged && <span className={`pill ${c.flag_ack_at ? "gray" : "red"}`}>{c.flag_ack_at ? "Reviewed" : "Flagged"}</span>}</td>
             </tr>

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "ReachOut by Gaggle",
   "short_name": "ReachOut",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Student check-ins from your school's support team.",
   "minimum_chrome_version": "120",
   "permissions": ["storage", "alarms", "idle", "identity", "identity.email"],

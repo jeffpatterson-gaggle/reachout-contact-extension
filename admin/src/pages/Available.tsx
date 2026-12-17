@@ -121,8 +121,18 @@ function InitiateModal({ row, program, onClose, onStarted }: { row: Row; program
             <div className="field"><label>Alert category</label>
               <select value={options.category ?? ""} onChange={(e) => setOptions({ ...options, category: e.target.value })}>
                 <option value="">Select…</option>
-                {Object.entries(cfg.categories ?? {}).map(([k, v]: any) => <option key={k} value={k}>{v.label}</option>)}
+                {Object.entries(cfg.categories ?? {}).filter(([k]) => k !== "custom")
+                  .map(([k, v]: any) => <option key={k} value={k}>{v.label}</option>)}
+                <option value="custom">Custom message…</option>
               </select></div>
+            {options.category === "custom" && (
+              <div className="field"><label>Opening message the student will see</label>
+                <textarea autoFocus maxLength={1000} value={options.customMessage ?? ""}
+                  placeholder="e.g. Hi {firstName}, I wanted to check in after what happened today. How are you doing?"
+                  onChange={(e) => setOptions({ ...options, customMessage: e.target.value })} />
+                <div className="small muted">{"{firstName}"} is replaced with the student's first name.</div>
+              </div>
+            )}
             <div className="field"><label>Gaggle alert reference (QCon/PSS ID)</label>
               <input value={options.alertRef ?? ""} onChange={(e) => setOptions({ ...options, alertRef: e.target.value })} /></div>
           </>
@@ -137,7 +147,7 @@ function InitiateModal({ row, program, onClose, onStarted }: { row: Row; program
         {err && <div className="error">{err}</div>}
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 }}>
           <button onClick={onClose}>Cancel</button>
-          <button className="primary" disabled={busy || (row.programKey === "safety_net" && !options.category) || (row.programKey === "absenteeism" && !options.scenario)} onClick={start}>
+          <button className="primary" disabled={busy || (row.programKey === "safety_net" && (!options.category || (options.category === "custom" && !options.customMessage?.trim()))) || (row.programKey === "absenteeism" && !options.scenario)} onClick={start}>
             {busy ? "Starting…" : "Start conversation"}
           </button>
         </div>

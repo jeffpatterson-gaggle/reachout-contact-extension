@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { q, one } from "../db.js";
 import { screenText, CRISIS_MESSAGE } from "../safety.js";
-import { FACES, windowTitleFor } from "./defaults.js";
+import { FACES, MOOD_SCALE, windowTitleFor } from "./defaults.js";
 
 // ---------- UI directives the extension window knows how to render ----------
 export type UI =
@@ -76,7 +76,7 @@ const handlers: Record<string, Handler> = {
   reachout_proactive: {
     async start(ctx) {
       await ctx.say(fill(pick(ctx.cfg.greetings), ctx.student), { kind: "faces", faces: FACES });
-      await ctx.setState({ step: "faces" });
+      await ctx.setState({ step: "faces", moodScale: MOOD_SCALE });
     },
     async input(ctx, input) {
       const step = ctx.conv.state.step;
@@ -84,8 +84,8 @@ const handlers: Record<string, Handler> = {
         const face = FACES.find((f) => f.value === input.value);
         if (!face) return;
         await q(`UPDATE conversations SET mood_score=$1 WHERE id=$2`, [face.value, ctx.conv.id]);
-        await addMessage(ctx.conv.id, "student", `${face.emoji} ${face.label}`, { face: face.value });
-        if (face.value <= ctx.cfg.flagFaceAtOrBelow) await ctx.flag(`Selected "${face.label}" (${face.value}/10)`);
+        await addMessage(ctx.conv.id, "student", face.label, { face: face.value });
+        if (face.value <= ctx.cfg.flagFaceAtOrBelow) await ctx.flag(`Selected "${face.label}" (${face.value}/${MOOD_SCALE})`);
         const bucket = bucketFor(ctx.cfg, face.value);
         const recent = await recentQuestionIds(ctx.student.id, ctx.cfg.avoidRepeatLast ?? 5);
         const bank: { id: string; text: string }[] = ctx.cfg.questions[bucket];
@@ -155,7 +155,10 @@ const handlers: Record<string, Handler> = {
       const catKey = ctx.options.category ?? "general";
       const cat = ctx.cfg.categories[catKey] ?? ctx.cfg.categories.general;
       await ctx.setState({ category: catKey, alertRef: ctx.options.alertRef ?? null });
-      await ctx.say(fill(pick(cat.openers), ctx.student), { kind: "chat" });
+      const custom = String(ctx.options.customMessage ?? "").trim().slice(0, 1000);
+      if (catKey === "custom" && !custom) throw new Error("Enter the custom message to send");
+      const opener = catKey === "custom" ? custom : pick(cat.openers as string[]);
+      await ctx.say(fill(opener, ctx.student), { kind: "chat" });
     },
     async input(ctx, input) {
       // Prototype: live chat with a counselor. Phase 2: AI agent replies, counselor oversight.
@@ -240,7 +243,12 @@ export async function createConversation(studentId: number, programKey: string,
     `INSERT INTO conversations (student_id, program_id, initiated_by) VALUES ($1,$2,$3) RETURNING id`,
     [studentId, program.id, initiatedBy]);
   const { ctx, handler } = await loadCtx(conv!.id, options);
-  await handler.start(ctx);
+  try {
+    await handler.start(ctx);
+  } catch (e) {
+    await q(`DELETE FROM conversations WHERE id=$1`, [conv!.id]);
+    throw e;
+  }
   return { id: conv!.id };
 }
 
@@ -270,7 +278,7 @@ export async function conversationView(conversationId: number, afterId = 0) {
     [conversationId]);
   // Students never see internal metadata (bucket, question ids).
   const messages = msgs.filter((m: any) => !m.meta?.hidden)
-    .map((m: any) => ({ id: m.id, sender: m.sender, body: m.body, created_at: m.created_at }));
+    .map((m: any) => ({ id: m.id, sender: m.sender, body: m.body, face: m.meta?.face ?? undefined, created_at: m.created_at }));
   const lastId = msgs.length ? msgs[msgs.length - 1].id : afterId;
   return { ...conv, window_title, messages, lastId, ui: lastUi?.ui ?? { kind: "done" } };
 }

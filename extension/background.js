@@ -11,8 +11,8 @@ const DEFAULTS = {
   chatUrl: "https://demo.ai.reachout.gaggle.services/",
   devEmail: "",
 };
-const WINDOW_W = 400;
-const WINDOW_H = 600;
+const WINDOW_W = 600;   // wide enough for all 8 faces in one row
+const WINDOW_H = 540;
 const ALARM = "reachout-heartbeat";
 
 async function getConfig() {

@@ -30,7 +30,7 @@ export default function ConversationDetail() {
         <div>
           <h1>{c.program} · <Link to={`/students/${c.student_id}`}>{c.first_name} {c.last_name}</Link></h1>
           <div className="muted">#{c.id} · {c.school_name} · started {fmt(c.created_at)} by {c.initiated_by_email ?? "scheduler"} · <Status s={c.status} />
-            {c.mood_score && <> · mood {c.mood_score}/10</>}</div>
+            {c.mood_score && <> · mood {c.mood_score}/{c.state?.moodScale ?? 10}</>}</div>
         </div>
         {active && <button onClick={close}>End conversation</button>}
       </div>

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { pool, q, one } from "./db.js";
 import { config } from "./config.js";
 import { migrate } from "./migrate.js";
-import { DEFAULT_PROGRAMS } from "./programs/defaults.js";
+import { DEFAULT_PROGRAMS, BUCKETS_8 } from "./programs/defaults.js";
 
 export async function seed(demo: boolean) {
   await migrate();
@@ -17,6 +17,14 @@ export async function seed(demo: boolean) {
       [p.key, p.name, p.description, JSON.stringify(p.config)],
     );
   }
+  // v0.5: ProActive moved from 10 to 8 faces — remap buckets on existing installs.
+  await q(`UPDATE programs SET config = jsonb_set(config, '{buckets}', $1::jsonb)
+            WHERE key='reachout_proactive' AND (config #>> '{buckets,high,max}')::int = 10`,
+    [JSON.stringify(BUCKETS_8)]);
+  // v0.5: Safety Net "Custom message" category.
+  await q(`UPDATE programs SET config = jsonb_set(config, '{categories,custom}',
+              '{"label":"Custom message","openers":[]}'::jsonb)
+            WHERE key='safety_net' AND NOT (config->'categories' ? 'custom')`);
   if (config.bootstrapAdminEmail) {
     await q(
       `INSERT INTO users (email, name, role) VALUES ($1,'Bootstrap Admin','admin')

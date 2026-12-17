@@ -49,10 +49,10 @@ assert(!(await beat(device)).data.conversation, "conversation is delivered only 
 await post(`/conversations/${start.conversationId}/opened`, {}, start.token);
 
 let v = await ext(start.conversationId, start.token);
-assert(v.program === "reachout_proactive" && v.ui.kind === "faces" && v.ui.faces.length === 10, "ProActive shows 10 faces");
+assert(v.program === "reachout_proactive" && v.ui.kind === "faces" && v.ui.faces.length === 8 && v.ui.faces[7].label === "Ecstatic", "ProActive shows 8 faces (Very unhappy → Ecstatic)");
 assert((await ext(start.conversationId, "bad-token")).error === "unauthorized", "window token is required");
 
-v = await ext(start.conversationId, start.token, { kind: "face", value: 9 });
+v = await ext(start.conversationId, start.token, { kind: "face", value: 7 });
 assert(v.ui.kind === "text" && /happy|best|forward|good/i.test(v.messages.at(-1).body), "happy face → happy-bank question");
 v = await ext(start.conversationId, start.token, { kind: "text", value: "Made the soccer team" });
 assert(v.status === "open" && v.ui.kind === "chat", "after answering, ProActive stays open for chat");
@@ -64,7 +64,7 @@ const login = await adm("/auth/dev-login", { email: ADMIN });
 assert(login.status === 200 && login.data.role === "admin", "admin dev login");
 
 const conv = await adm(`/admin/conversations/${start.conversationId}`);
-assert(conv.data.mood_score === 9 && conv.data.messages.length >= 5, "conversation logged with mood + messages");
+assert(conv.data.mood_score === 7 && conv.data.state.moodScale === 8 && conv.data.messages.length >= 5, "conversation logged with mood + messages");
 
 await adm(`/admin/conversations/${start.conversationId}/messages`, { body: "Glad to hear it! What position?" });
 v = await ext(start.conversationId, start.token);
@@ -128,9 +128,32 @@ assert(auditRc.data.some((a: any) => a.action === "reset_cooldown" && a.entity_i
   assert(sn.status === 200, "counselor started Safety Net");
   const snd = (await beat(jordan)).data.conversation;
   assert(snd?.conversationId === sn.data.conversationId && snd.windowTitle === "SafetyNet Checkin", "Safety Net is delivered, titled 'SafetyNet Checkin'");
-  let sv = await ext(snd.conversationId, snd.token);
+  let sv: any = await ext(snd.conversationId, snd.token);
   assert(sv.ui.kind === "chat" && sv.answered === false, "Safety Net opens as a chat, not yet answered");
   await post(`/conversations/${snd.conversationId}/closed`, {}, snd.token);
+  // Custom Safety Net message
+  assert((await adm("/admin/initiate", { studentId: jordanId, programKey: "safety_net", options: { category: "custom", customMessage: "  " } })).status === 400,
+    "custom Safety Net requires a message");
+  const cs = await adm("/admin/initiate", { studentId: jordanId, programKey: "safety_net",
+    options: { category: "custom", customMessage: "Hi {firstName}, I noticed you seemed upset in class today. Want to talk?" } });
+  const csd = (await beat(jordan)).data.conversation;
+  sv = await ext(csd.conversationId, csd.token);
+  assert(sv.messages[0].body === "Hi Jordan, I noticed you seemed upset in class today. Want to talk?", "custom Safety Net opener is sent (with first name)");
+  await post(`/conversations/${csd.conversationId}/closed`, {}, csd.token);
+
+  // Counselor reply replaces pending buttons with a text box (ProActive low-mood offer)
+  await adm(`/admin/students/${jordanId}/reset-cooldown`, {});
+  const pa = (await beat(jordan)).data.conversation;
+  await ext(pa.conversationId, pa.token, { kind: "face", value: 2 });
+  let pv = await ext(pa.conversationId, pa.token, { kind: "text", value: "rough day" });
+  assert(pv.ui.kind === "choices" && pv.ui.options.includes("Yes, please"), "low mood → 'Yes, please / No, thanks' offered");
+  await adm(`/admin/conversations/${pa.conversationId}/messages`, { body: "Hi Jordan, I'm here. What happened?" });
+  pv = await ext(pa.conversationId, pa.token);
+  assert(pv.ui.kind === "chat", "counselor reply removes the Yes/No buttons and shows a text box");
+  pv = await ext(pa.conversationId, pa.token, { kind: "text", value: "someone took my phone" });
+  assert(pv.messages.some((m: any) => m.body === "someone took my phone") && pv.ui.kind === "chat", "student keeps chatting with the counselor");
+  assert(pv.messages.find((m: any) => m.body === "Sad")?.face === 2, "face value travels with the student's message");
+  await post(`/conversations/${pa.conversationId}/closed`, {}, pa.token);
   assert((await adm(`/admin/conversations/${snd.conversationId}`)).data.status === "dismissed", "closing without answering = dismissed");
 
   const riley = (await session("riley.example@demo-district.example")).data.deviceToken;

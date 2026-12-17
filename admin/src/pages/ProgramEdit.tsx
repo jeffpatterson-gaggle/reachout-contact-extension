@@ -119,7 +119,7 @@ export default function ProgramEdit() {
           </div>
         )}
 
-        {tab === "basic" && p.key === "safety_net" && Object.entries(cfg.categories).map(([k, c]: any) => (
+        {tab === "basic" && p.key === "safety_net" && Object.entries(cfg.categories).filter(([k]) => k !== "custom").map(([k, c]: any) => (
           <div className="card" key={k}>
             <h2 style={{ marginTop: 0 }}>{c.label}</h2>
             {c.openers.map((o: string, i: number) => (

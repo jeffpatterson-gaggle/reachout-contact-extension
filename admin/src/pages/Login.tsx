@@ -37,7 +37,6 @@ export default function Login({ onLogin }: { onLogin: (m: Me) => void }) {
   return (
     <div className="center">
       <div className="login">
-        <img src="/cat.png" width={48} alt="" />
         <h1>Student Contact Application</h1>
         {sessionStorage.getItem("sca:was-signed-in") && <div className="alert">Your session ended. Please sign in again.</div>}
         <p className="muted">Sign in with your {cfg?.domain ?? "Gaggle"} Google account</p>

@@ -92,7 +92,7 @@ export default function StudentRecord() {
           {s.conversations.map((c: any) => (
             <tr key={c.id} className="click" onClick={() => nav(`/conversations/${c.id}`)}>
               <td>{fmt(c.created_at)}</td><td>{c.program}</td><td><Status s={c.status} /></td>
-              <td>{c.mood_score ? `${c.mood_score}/10` : "—"}</td>
+              <td>{c.mood_score ? `${c.mood_score}/${c.mood_scale}` : "—"}</td>
               <td className="small">{c.initiated_by_email ?? "Automatic"}</td>
               <td>{c.flagged && <span className="pill red">{c.flag_reason}</span>}</td>
             </tr>

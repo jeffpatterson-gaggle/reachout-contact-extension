@@ -1,18 +1,20 @@
 // Default program definitions. Admins edit these in the console (Programs screen);
 // the seed only inserts them if the program row doesn't exist yet.
 
+// 8-point mood scale. The extension draws each value as an illustrated cat face (extension/faces.js).
+export const MOOD_SCALE = 8;
 export const FACES = [
-  { value: 1, label: "Extremely upset", emoji: "😭" },
-  { value: 2, label: "Very upset", emoji: "😢" },
-  { value: 3, label: "Sad", emoji: "😞" },
-  { value: 4, label: "Down", emoji: "🙁" },
-  { value: 5, label: "Meh", emoji: "😕" },
-  { value: 6, label: "Okay", emoji: "😐" },
-  { value: 7, label: "Alright", emoji: "🙂" },
-  { value: 8, label: "Good", emoji: "😊" },
-  { value: 9, label: "Happy", emoji: "😄" },
-  { value: 10, label: "Very happy", emoji: "😁" },
+  { value: 1, label: "Very unhappy" },
+  { value: 2, label: "Sad" },
+  { value: 3, label: "Down" },
+  { value: 4, label: "Meh" },
+  { value: 5, label: "Okay" },
+  { value: 6, label: "Good" },
+  { value: 7, label: "Happy" },
+  { value: 8, label: "Ecstatic" },
 ];
+/** Buckets for the 8-point scale: bottom 3 sad, middle 2, top 3 happy. */
+export const BUCKETS_8 = { low: { min: 1, max: 3 }, mid: { min: 4, max: 5 }, high: { min: 6, max: 8 } };
 
 export const DEFAULT_PROGRAMS = [
   {
@@ -29,11 +31,7 @@ export const DEFAULT_PROGRAMS = [
         "Hey {firstName}, quick check-in — how's today going?",
         "Hi {firstName}. Pick the face that matches how you feel right now.",
       ],
-      buckets: {
-        low:  { min: 1, max: 3 },
-        mid:  { min: 4, max: 7 },
-        high: { min: 8, max: 10 },
-      },
+      buckets: { low: { min: 1, max: 3 }, mid: { min: 4, max: 5 }, high: { min: 6, max: 8 } },
       questions: {
         high: [
           { id: "h1", text: "That's great! What's making you happy today?" },
@@ -60,7 +58,7 @@ export const DEFAULT_PROGRAMS = [
         low: "Thank you for telling me. Would you like a counselor to reach out to you?",
       },
       lowMoodOfferCounselor: true,
-      flagFaceAtOrBelow: 2,       // auto-flag for counselor follow-up
+      flagFaceAtOrBelow: 2,       // auto-flag "Very unhappy" and "Sad" for counselor follow-up
     },
   },
   {
@@ -106,6 +104,10 @@ export const DEFAULT_PROGRAMS = [
           openers: [
             "Hi {firstName}, I wanted to check in on you. How are you doing today?",
           ],
+        },
+        custom: {
+          label: "Custom message",
+          openers: [],              // the counselor types the opening message when starting it
         },
         general: {
           label: "General concern",

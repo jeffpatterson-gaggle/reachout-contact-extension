@@ -77,7 +77,7 @@ admin.get("/students/:id", anyStaff, wrap(async (req, res) => {
   const s = await loadStudent(Number(req.params.id));
   if (!s) return res.status(404).json({ error: "Not found" });
   const conversations = await q(
-    `SELECT c.id, p.name AS program, c.status, c.mood_score, c.flagged, c.flag_reason, c.created_at,
+    `SELECT c.id, p.name AS program, c.status, c.mood_score, COALESCE((c.state->>'moodScale')::int, 10) AS mood_scale, c.flagged, c.flag_reason, c.created_at,
             u.name AS initiated_by_name, u.email AS initiated_by_email
        FROM conversations c JOIN programs p ON p.id=c.program_id LEFT JOIN users u ON u.id=c.initiated_by
       WHERE c.student_id=$1 ORDER BY c.created_at DESC LIMIT 200`, [s.id]);
@@ -169,7 +169,7 @@ admin.get("/conversations", anyStaff, wrap(async (req, res) => {
   if (req.query.program) { params.push(req.query.program); where.push(`p.key=$${params.length}`); }
   if (req.query.status) { params.push(req.query.status); where.push(`c.status=$${params.length}`); }
   const rows = await q(
-    `SELECT c.id, c.status, c.mood_score, c.flagged, c.flag_reason, c.flag_ack_at, c.created_at, c.closed_at,
+    `SELECT c.id, c.status, c.mood_score, COALESCE((c.state->>'moodScale')::int, 10) AS mood_scale, c.flagged, c.flag_reason, c.flag_ack_at, c.created_at, c.closed_at,
             p.name AS program, s.id AS student_id, s.first_name, s.last_name, s.school_name, s.district_name,
             u.email AS initiated_by_email,
             (SELECT count(*) FROM messages m WHERE m.conversation_id=c.id)::int AS message_count
@@ -203,8 +203,10 @@ admin.post("/conversations/:id/messages", anyStaff, wrap(async (req, res) => {
   const c = await one(`SELECT status FROM conversations WHERE id=$1`, [id]);
   if (!c) return res.status(404).json({ error: "Not found" });
   if (!["open", "live"].includes(c.status)) throw new Error("Conversation is closed");
-  await addMessage(id, "counselor", body, {}, req.user.id);
-  await q(`UPDATE conversations SET status='live' WHERE id=$1`, [id]);
+  // A counselor reply replaces any pending buttons (e.g. "Yes, please / No, thanks") with a text box,
+  // and moves the program to free chat.
+  await addMessage(id, "counselor", body, { ui: { kind: "chat" } }, req.user.id);
+  await q(`UPDATE conversations SET status='live', state = state || '{"step":"chat"}'::jsonb WHERE id=$1`, [id]);
   res.json({ ok: true });
 }));
 

@@ -6,13 +6,14 @@ const TOKEN = params.get("t");
 const API = (params.get("api") || "").replace(/\/$/, "");
 const POLL_MS = 3000;
 const REPLY_DELAY_MS = 4000;          // automated replies wait a moment so it feels natural
-const QUESTION_KINDS = ["faces", "choices", "text"]; // waiting on the student → confirm before closing
 
 const thread = document.getElementById("thread");
 const controls = document.getElementById("controls");
 let lastId = 0;
 let currentUi = null;
 let answered = false;
+let engaged = false;   // the student has clicked or typed something in this window
+const Faces = window.ReachOutFaces;
 let currentUiKey = "";
 let busy = false;
 
@@ -54,7 +55,10 @@ function render(view) {
   for (const m of view.messages) {
     if (m.id <= lastId) continue;
     const crisis = /988/.test(m.body) && m.sender === "system";
-    thread.append(el("div", { class: `msg ${m.sender}${crisis ? " crisis" : ""}` }, m.body)); // textContent: no HTML injection
+    const bubble = el("div", { class: `msg ${m.sender}${crisis ? " crisis" : ""}` });
+    if (m.face) bubble.append(faceIcon(m.face, 26));
+    bubble.append(m.body); // text node: no HTML injection
+    thread.append(bubble);
   }
   lastId = Math.max(lastId, view.lastId ?? 0, ...view.messages.map((m) => m.id));
   scrollDown();
@@ -63,12 +67,20 @@ function render(view) {
 }
 
 /** Show the student's own message immediately, then a typing indicator, and reveal the reply after ~4s. */
+function faceIcon(v, size) {
+  const span = el("span", { class: "face-icon" });
+  span.innerHTML = Faces.faceSVG(v, size); // our own static SVG, no user content
+  return span;
+}
+
 async function send(input, echo) {
   if (busy) return;
   busy = true;
+  engaged = true;
   const started = Date.now();
   controls.querySelectorAll("button, textarea").forEach((x) => (x.disabled = true));
-  const mine = echo ? el("div", { class: "msg student pending" }, echo) : null;
+  const mine = echo ? el("div", { class: "msg student pending" }) : null;
+  if (mine) { if (input.kind === "face") mine.append(faceIcon(input.value, 26)); mine.append(echo); }
   if (mine) thread.append(mine);
   const typing = el("div", { class: "msg system typing", "aria-label": "Typing" }, el("span"), el("span"), el("span"));
   thread.append(typing);
@@ -107,10 +119,13 @@ function renderControls(ui) {
     case "faces": {
       const grid = el("div", { class: "faces", role: "group", "aria-label": "How are you feeling?" });
       for (const f of ui.faces) {
-        grid.append(el("button", { class: "face", title: f.label, "aria-label": f.label,
-          onclick: () => send({ kind: "face", value: f.value }, `${f.emoji} ${f.label}`) }, f.emoji));
+        const b = el("button", { class: "face", title: f.label, "aria-label": f.label,
+          onclick: () => send({ kind: "face", value: f.value }, f.label) });
+        b.innerHTML = Faces.faceSVG(f.value, 52);
+        b.append(el("span", { class: "face-label" }, f.label));
+        grid.append(b);
       }
-      controls.append(grid, el("div", { class: "scale" }, el("span", {}, "Extremely upset"), el("span", {}, "Very happy")));
+      controls.append(grid);
       break;
     }
     case "text":
@@ -156,9 +171,9 @@ async function closeChat() {
 
 // ---- X button: confirm if the student hasn't answered the current question ----
 function confirmClose() {
-  // Ask first while a question is waiting, or before the student has responded at all.
-  const waiting = currentUi && currentUi.kind !== "done" && (QUESTION_KINDS.includes(currentUi.kind) || !answered);
-  if (!waiting) return closeChat();
+  // Ask only if the student hasn't engaged with this conversation at all; otherwise just close.
+  const untouched = currentUi && currentUi.kind !== "done" && !answered && !engaged;
+  if (!untouched) return closeChat();
   if (document.querySelector(".confirm")) return;
   const answer = el("button", { class: "primary", onclick: () => box.remove() }, "Answer");
   const box = el("div", { class: "confirm", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "confirm-msg" },
